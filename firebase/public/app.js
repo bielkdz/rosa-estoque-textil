@@ -1,0 +1,735 @@
+'use strict';
+const $ = (selector) => document.querySelector(selector);
+const icons = {
+  layers:'<path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5"/>',
+  grid:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
+  box:'<path d="m12 3 9 5v8l-9 5-9-5V8l9-5Zm-9 5 9 5 9-5m-9 5v8M8 5l9 5"/>',
+  activity:'<path d="M3 12h4l3-7 4 14 3-7h4"/>',
+  truck:'<path d="M1 5h13v12H1zm13 5h4l4 4v3h-8"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/>',
+  database:'<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>',
+  out:'<path d="M12 5v14m-5-5 5 5 5-5"/>',
+  in:'<path d="M12 19V5m-5 5 5-5 5 5"/>',
+  bars:'<path d="M4 4v16h16M8 15v-3m5 3V8m5 7V5"/>',
+  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  raw:'<path d="M4 6h16M4 12h10M4 18h5"/>'
+};
+function icon(name){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+icons[name]+'</svg>';}
+function hydrateIcons(){document.querySelectorAll('[data-icon]').forEach(el=>{el.innerHTML=icon(el.dataset.icon);});}
+const groups = {
+  Malha:['Pique','Pv','Pp','Drayfit','Caharel','Aero dray','Base Fit','3D','Helanquinha','Arroz','Helanca'],
+  Tactel:['Tecido Tactel'],
+  Tecido:['Oxford','Oxford orange','Gabardine','Tricoline','Crepe','Mucelime','Camisaria','Ergonix','Brim leve 100 algodão','Brim pesado algodão','Brim leve 100 poliéster','Brim 100 poliéster']
+};
+const supplierGroups = {
+  'Malhas':['Fio sul (texmalha)','Quatrok','Alpina','Sarkis','Htx','Malha Rio','Caiman','Coltex'],
+  'Tactel':['Jetfio','Selene'],
+  'Tecidos e fábricas':['Cedro','Litoral','Ab têxtil','Focus','Tecidos total','Estação dos tecidos','Doptex','Geraldo']
+};
+const materials=Object.entries(groups).flatMap(([category,names])=>names.map(name=>({name,category})));
+const initialSuppliers=Object.values(supplierGroups).flat();
+const formatFor=(category)=>category==='Malha'?'Tubular':'Plano';
+function readStock(stored){
+  const records=stored?JSON.parse(stored):fresh();
+  for(const product of records.products) product.format=formatFor(product.category);
+  return records;
+}
+const key='rosa-estoque-textil-v1';
+const fresh=()=>({products:[],moves:[],suppliers:[]});
+let real=fresh();
+let legacyStock=fresh();
+let legacyReadError=false;
+try{legacyStock=readStock(localStorage.getItem(key));}
+catch{legacyReadError=true;}
+let stockTag=null;
+let connected=false;
+let busy=false;
+
+const usesFirebase=$('meta[name="stock-provider"]').content==='firebase';
+const firebaseStorage=usesFirebase?import('./storage.mjs'):null;
+firebaseStorage?.catch(()=>{});
+function stockRequest(options){
+  return firebaseStorage?firebaseStorage.then(storage=>storage.request(options)):fetch('/api/estoque',options);
+}
+
+async function fetchStock(){
+  const response=await stockRequest({cache:'no-store',signal:AbortSignal.timeout(12000)});
+  if(!response.ok) throw new Error((await response.json().catch(()=>null))?.error||'Não foi possível carregar o estoque compartilhado.');
+  real=readStock(await response.text());
+  stockTag=response.headers.get('ETag');
+  connected=true;
+}
+
+async function writeStock(next){
+  const response=await stockRequest({
+    method:'PUT',
+    headers:{'Content-Type':'application/json',...(stockTag?{'If-Match':stockTag}:{'If-None-Match':'*'})},
+    body:JSON.stringify(next),
+    signal:AbortSignal.timeout(18000)
+  });
+  if(response.status===409){
+    await fetchStock();
+    return false;
+  }
+  if(!response.ok){
+    const result=await response.json().catch(()=>null);
+    throw new Error(result?.error||'Não foi possível salvar. Atualize o estoque e confira o histórico.');
+  }
+  stockTag=response.headers.get('ETag');
+  real=next;
+  return true;
+}
+
+function pendingImport(source=legacyStock){
+  const moveIds=new Set(real.moves.map(move=>move.id));
+  const suppliers=new Set([...initialSuppliers,...real.suppliers].map(normalize));
+  return source.moves.some(move=>!moveIds.has(move.id))||
+    source.suppliers.some(name=>!suppliers.has(normalize(name)));
+}
+
+function updateSync(message){
+  $('#sync-status').textContent=message??(connected?'Estoque compartilhado conectado':'Estoque compartilhado indisponível.');
+  $('#retry-sync').hidden=connected;
+  $('#export-stock').hidden=!connected;
+  $('#import-file-button').hidden=!connected;
+  $('#import-stock').hidden=!connected||!pendingImport();
+  $('#import-stock').disabled=busy;
+}
+
+async function refreshStock(){
+  if(busy||$('#dialog').open||$('#label-dialog').open) return;
+  busy=true;
+  const previous=stockTag;
+  const wasConnected=connected;
+  try{
+    await fetchStock();
+    updateSync(legacyReadError?'Estoque conectado. Não foi possível ler os registros antigos deste navegador.':undefined);
+    if(previous!==stockTag||!wasConnected){
+      const focus=document.activeElement;
+      const focusId=$('#content').contains(focus)?focus.id:'';
+      const cursor=focusId==='search'?[focus.selectionStart,focus.selectionEnd]:null;
+      render();
+      if(focusId){
+        const next=document.getElementById(focusId);
+        next?.focus({preventScroll:true});
+        if(cursor) next?.setSelectionRange(...cursor);
+      }
+    }
+  }catch(error){
+    connected=false;
+    updateSync(error.message);
+    if(wasConnected) render();
+  }finally{
+    busy=false;
+    $('#import-stock').disabled=false;
+  }
+}
+
+async function importStock(source=legacyStock){
+  if(busy||!connected) return;
+  busy=true;
+  updateSync('Importando registros deste navegador…');
+  try{
+    for(let attempt=0;attempt<3;attempt++){
+      await fetchStock();
+      const next=structuredClone(real);
+      const moves=new Set(next.moves.map(move=>move.id));
+      const withdrawals=new Set(next.moves.filter(move=>move.type==='saida'&&move.pieceId).map(move=>move.pieceId));
+      const additions=source.moves.filter(move=>!moves.has(move.id));
+      if(additions.some(move=>move.type==='saida'&&move.pieceId&&withdrawals.has(move.pieceId))){
+        throw new Error('Há uma saída diferente para a mesma peça no estoque compartilhado. Os registros deste navegador foram preservados para conferência.');
+      }
+      const products=new Set(next.products.map(product=>product.id));
+      next.products.push(...source.products.filter(product=>!products.has(product.id)));
+      next.moves.push(...additions);
+      for(const name of source.suppliers){
+        if(![...initialSuppliers,...next.suppliers].some(supplier=>normalize(supplier)===normalize(name))) next.suppliers.push(name);
+      }
+      if(!pendingImport(source)||await writeStock(next)){
+        render();
+        updateSync('Importação concluída. Os códigos das peças foram preservados.');
+        return;
+      }
+    }
+    throw new Error('O estoque mudou durante a importação. Tente novamente.');
+  }catch(error){
+    updateSync(error.message);
+  }finally{
+    busy=false;
+    $('#import-stock').disabled=false;
+  }
+}
+async function exportStock(){
+  if(busy||!connected) return;
+  busy=true;
+  try{
+    await fetchStock();
+    const url=URL.createObjectURL(new Blob([JSON.stringify(real)],{type:'application/json'}));
+    const link=document.createElement('a');
+    link.href=url;
+    link.download=`rosa-estoque-${localDate()}.json`;
+    link.click();
+    setTimeout(()=>URL.revokeObjectURL(url),10000);
+  }catch(error){updateSync(error.message);}
+  finally{busy=false;}
+}
+
+function checkBackup(source){
+  if(!Array.isArray(source.products)||!Array.isArray(source.moves)||!Array.isArray(source.suppliers)) return false;
+  const ids=new Set(source.products.map(product=>product?.id));
+  return ids.size===source.products.length&&
+    source.products.every(product=>product&&typeof product.id==='string'&&
+      typeof product.name==='string'&&typeof product.supplier==='string'&&
+      ['Malha','Tecido','Tactel'].includes(product.category)&&
+      ['m','kg'].includes(product.unit)&&Number.isFinite(product.width)&&product.width>0)&&
+    source.suppliers.every(name=>typeof name==='string')&&
+    new Set(source.moves.map(move=>move?.id)).size===source.moves.length&&
+    source.moves.every(move=>move&&typeof move.id==='string'&&
+      (move.pieceId===undefined||typeof move.pieceId==='string')&&ids.has(move.product)&&
+      ['entrada','saida'].includes(move.type)&&
+      typeof move.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(move.date)&&
+      Number.isFinite(move.qty)&&move.qty>0&&typeof move.note==='string');
+}
+
+$('#import-file').addEventListener('change',async event=>{
+  const file=event.target.files[0];
+  event.target.value='';
+  if(!file||busy||!connected) return;
+  try{
+    if(file.size>10_000_000) throw new Error();
+    const source=JSON.parse(await file.text());
+    if(!source||!checkBackup(source)) throw new Error();
+    await importStock(readStock(JSON.stringify(source)));
+  }catch{updateSync('Arquivo inválido. Selecione uma cópia do Rosa Estoque Têxtil.');}
+});
+function localDate(date=new Date()){
+  return new Date(date.getTime()-date.getTimezoneOffset()*60000).toISOString().slice(0,10);
+}
+function daysAgo(days){const date=new Date();date.setDate(date.getDate()-days);return localDate(date);}
+const pieceCode=(id)=>id.slice(-8).toUpperCase();
+const unitFor=(category)=>category==='Malha'?'kg':'m';
+const unitsForEntry=(category)=>category==='Malha'?'Peso da peça (kg)':'Comprimento da peça (m)';
+function demoData(){
+  const data=fresh();
+  const examples=[
+    ['Oxford','Tecido',150,'Cedro',100,8,5],
+    ['Pique','Malha',90,'Fio sul (texmalha)',14,7,4],
+    ['Drayfit','Malha',160,'Quatrok',18,6,3],
+    ['Tecido Tactel','Tactel',150,'Jetfio',80,5,2],
+    ['Tricoline','Tecido',147,'Focus',65,4,1],
+    ['Gabardine','Tecido',150,'Litoral',55,3,1],
+    ['Crepe','Tecido',145,'Tecidos total',50,2,0],
+    ['Helanca','Malha',85,'Malha Rio',23,4,2],
+    ['Base Fit','Malha',160,'Coltex',18,3,1]
+  ];
+  examples.forEach(([name,category,width,supplier,qty,input,output],index)=>{
+    const id='ex-'+index;
+    data.products.push({id,name,category,format:formatFor(category),width,supplier,unit:unitFor(category)});
+    for(let piece=0;piece<input;piece++){
+      const pieceId=id+'a'+piece;
+      data.moves.push({id:pieceId,pieceId,product:id,type:'entrada',qty,date:daysAgo(13-index),note:'Compra'});
+      if(piece<output) data.moves.push({id:id+'b'+piece,pieceId,product:id,type:'saida',qty,date:daysAgo(index%4),note:'Produção'});
+    }
+  });
+  return data;
+}
+const sample=demoData();
+let demo=false;
+let page='painel', period='30', stockSearch='', stockCategory='', moveType='';
+const data=()=>demo?sample:real;
+const titles={
+  painel:['Painel','Painel de estoque','Acompanhe o saldo e o consumo de tecidos e malhas.'],
+  estoque:['Estoque','Estoque de materiais','Consulte os saldos por largura, formato e fornecedor.'],
+  movimentos:['Movimentações','Movimentações','Consulte o histórico de entradas e saídas.'],
+  fornecedores:['Fornecedores','Fornecedores','Consulte e cadastre fornecedores e fábricas.']
+};
+const escape=(value)=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+const fmt=new Intl.NumberFormat('pt-BR',{maximumFractionDigits:3});
+const rounded=(value)=>Math.round(value*1000)/1000;
+const day=(date)=>date.split('-').reverse().join('/');
+const options=(items,selected='')=>items.map(([value,label])=>`<option value="${escape(value)}" ${value===selected?'selected':''}>${escape(label)}</option>`).join('');
+function availablePieces(records){
+  const withdrawn=new Set(records.moves.filter(m=>m.type==='saida'&&m.pieceId).map(m=>m.pieceId));
+  const current=records.moves.filter(m=>m.type==='entrada'&&m.pieceId&&!withdrawn.has(m.pieceId));
+  const legacy=records.moves.filter(m=>!m.pieceId).sort((a,b)=>a.date.localeCompare(b.date)||Number(a.type==='saida')-Number(b.type==='saida'));
+  const queues=new Map();
+  for(const move of legacy){
+    if(!queues.has(move.product)) queues.set(move.product,[]);
+    const pieces=queues.get(move.product);
+    if(move.type==='entrada'){
+      pieces.push({...move,pieceId:move.id});
+      continue;
+    }
+    // Replay old measured withdrawals against the original pieces, including fully withdrawn pieces.
+    let remaining=move.qty;
+    for(const piece of pieces){
+      if(remaining<=0) break;
+      const used=Math.min(remaining,piece.qty);
+      if(used<=0) continue;
+      piece.qty=rounded(piece.qty-used);
+      piece.date=move.date;
+      remaining=rounded(remaining-used);
+    }
+  }
+  return [...current,...[...queues.values()].flat().filter(piece=>piece.qty>0&&!withdrawn.has(piece.pieceId))];
+}
+const sortMoves=(moves)=>[...moves].reverse().sort((a,b)=>b.date.localeCompare(a.date));
+const normalize=(value)=>value.toLocaleLowerCase('pt-BR').normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+const empty=(message)=>`<div class="empty"><i>${icon('box')}</i>${message}</div>`;
+const tag=(type)=>`<span class="tag ${type}">${type==='entrada'?'Entrada':'Saída'}</span>`;
+function panel(title,body,extra='',symbol=''){
+  return `<section class="panel"><div class="panel-head"><h2>${symbol?icon(symbol):''}${title}</h2>${extra}</div>${body}</section>`;
+}
+function table(headers,rows){
+  return `<div class="table-wrap"><table><thead><tr>${headers.map(h=>`<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
+}
+function movementTable(items){
+  if(!items.length) return empty('Nenhuma movimentação registrada.');
+  return table(['Data','Tipo','Material','Formato','Fornecedor','Peça','Peso ou comprimento','Observação'],items.map(m=>{
+    const p=data().products.find(p=>p.id===m.product);
+    return `<tr><td>${day(m.date)}</td><td>${tag(m.type)}</td><td><strong>${escape(p.name)}</strong></td><td>${p.format} · ${fmt.format(p.width)} cm</td><td>${escape(p.supplier)}</td><td>${m.pieceId?escape(pieceCode(m.pieceId)):'—'}${!demo&&m.type==='entrada'?` <button type="button" class="secondary label-action" data-label="${escape(m.pieceId||m.id)}">Etiqueta</button>`:''}</td><td>${fmt.format(m.qty)} ${p.unit}</td><td>${escape(m.note||'—')}</td></tr>`;
+  }));
+}
+function metric(label,value,caption,symbol,tone){
+  return `<section class="card" style="--tone:var(--${tone})"><div class="metric-top"><i>${icon(symbol)}</i>${label}</div><strong class="value">${value}</strong><small>${caption}</small></section>`;
+}
+function rank(title,list,maximum,tone,caption){
+  const body=list.length?list.map(([name,qty])=>`<div class="rank-row"><div class="rank-label"><span>${escape(name)}</span><strong>${fmt.format(qty)} ${qty===1?'peça':'peças'}</strong></div><div class="bar" aria-hidden="true"><span style="width:${maximum?qty/maximum*100:0}%"></span></div></div>`).join(''):empty('Nenhuma saída por peça no período.');
+  return panel(title,`<div class="rank" style="--tone:var(--${tone})"><small>${caption}</small>${body}</div>`,'','bars');
+}
+function dashboard(){
+  const products=data().products;
+  const pieces=availablePieces(data());
+  const byId=new Map(products.map(p=>[p.id,p]));
+  const since=period==='all'?'0000-00-00':daysAgo(Number(period)-1);
+  const moves=data().moves.filter(m=>m.date>=since);
+  const count=(type)=>moves.filter(m=>m.type===type&&m.pieceId).length;
+  const totals=new Map(products.map(p=>[p.name,0]));
+  moves.filter(m=>m.type==='saida'&&m.pieceId).forEach(m=>{
+    const name=byId.get(m.product).name;
+    totals.set(name,totals.get(name)+1);
+  });
+  const desc=[...totals].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'pt-BR'));
+  const asc=[...totals].sort((a,b)=>a[1]-b[1]||a[0].localeCompare(b[0],'pt-BR'));
+  const max=desc[0]?.[1]||0;
+  const legacyNotice=moves.some(m=>!m.pieceId)?'<p class="legacy-note">Lançamentos antigos por peso ou comprimento aparecem no histórico. Os totais de movimentação e os rankings contam os lançamentos por peça.</p>':'';
+  return `<div class="toolbar"><div class="filters"><label>Período <select id="period">${options([['7','Últimos 7 dias'],['30','Últimos 30 dias'],['90','Últimos 90 dias'],['all','Todo o histórico']],period)}</select></label></div>${demo?'':'<button class="secondary" id="show-demo">Ver demonstração</button>'}</div>
+  <div class="cards">
+  ${metric('Peças em estoque',fmt.format(pieces.length),'Total disponível','box','pink')}
+  ${metric('Peças recebidas',fmt.format(count('entrada')),'No período selecionado','in','green')}
+  ${metric('Peças retiradas',fmt.format(count('saida')),'No período selecionado','out','blue')}
+  ${metric('Materiais com saldo',new Set(pieces.map(piece=>byId.get(piece.product).name)).size,'Tipos distintos','layers','amber')}
+  </div><div class="rank-grid">
+  ${rank('Mais saem',desc.filter(([,qty])=>qty>0).slice(0,5),max,'pink','Mais peças retiradas no período')}
+  ${rank('Menos saem',asc.slice(0,5),max,'blue','Menos peças retiradas, incluindo materiais sem saída')}
+  </div>${legacyNotice}${panel('Últimas movimentações',movementTable(sortMoves(moves).slice(0,5)),'<button class="secondary" data-link="movimentos">Ver histórico</button>','clock')}`;
+}
+function inventory(){
+  const items=data().products.filter(p=>(!stockCategory||p.category===stockCategory)&&normalize([p.name,p.supplier,p.format].join(' ')).includes(normalize(stockSearch)));
+  return `<div class="toolbar"><div class="filters"><input type="search" id="search" aria-label="Buscar material" placeholder="Buscar material ou fornecedor" value="${escape(stockSearch)}"><select id="category" aria-label="Categoria">${options([['','Todas as categorias'],...Object.keys(groups).map(name=>[name,name])],stockCategory)}</select></div></div><div id="stock-table">${inventoryTable(items)}</div>`;
+}
+function inventoryTable(items){
+  const pieces=availablePieces(data());
+  return panel('Saldo por material',items.length?table(['Material','Categoria','Formato','Largura','Fornecedor','Peças disponíveis','Peso ou comprimento'],items.map(p=>{
+    const available=pieces.filter(piece=>piece.product===p.id);
+    const total=available.reduce((sum,piece)=>sum+piece.qty,0);
+    return `<tr><td><strong>${escape(p.name)}</strong></td><td><span class="tag">${p.category}</span></td><td>${p.format}</td><td>${fmt.format(p.width)} cm</td><td>${escape(p.supplier)}</td><td><strong>${fmt.format(available.length)}</strong></td><td>${fmt.format(total)} ${p.unit}</td></tr>`;
+  })):empty('Nenhum material com essa combinação. Registre uma entrada para adicionar estoque.'));
+}
+function history(){
+  const moves=sortMoves(data().moves.filter(m=>!moveType||m.type===moveType));
+  return `<div class="toolbar"><label>Tipo <select id="move-type">${options([['','Todas as movimentações'],['entrada','Entradas'],['saida','Saídas']],moveType)}</select></label></div>${panel('Histórico',movementTable(moves),'','clock')}`;
+}
+function suppliers(){
+  const categories=Object.entries(supplierGroups);
+  if(data().suppliers.length) categories.push(['Cadastrados',data().suppliers]);
+  const rows=categories.flatMap(([category,names])=>names.map(name=>`<tr><td><strong>${escape(name)}</strong></td><td><span class="tag">${category}</span></td><td>${data().products.filter(p=>p.supplier===name).length}</td></tr>`));
+  return panel('Fornecedores e fábricas',table(['Fornecedor','Grupo','Variações no estoque'],rows),`<button class="primary" id="add-supplier" ${demo||!connected?'disabled':''}>Novo fornecedor</button>`,'truck');
+}
+function render(){
+  const [crumb,title,subtitle]=titles[page];
+  $('#crumb').textContent=crumb;
+  $('#heading').textContent=title;
+  $('#subtitle').textContent=subtitle;
+  $('#demo-banner').hidden=!demo;
+  $('#new-in').disabled=demo||!connected;
+  $('#new-out').disabled=demo||!connected;
+  document.querySelectorAll('[data-page]').forEach(button=>button.setAttribute('aria-current',button.dataset.page===page?'page':'false'));
+  $('#content').innerHTML={painel:dashboard,estoque:inventory,movimentos:history,fornecedores:suppliers}[page]();
+}
+let formType;
+let formMoveId;
+let entryPieceIds;
+const maxEntryPieces=100;
+function field(label,html,wide=false){return `<label class="${wide?'wide':''}">${label}${html}</label>`;}
+function materialOptions(type){
+  const names=type==='Malha'?groups.Malha:[...groups.Tecido,...groups.Tactel];
+  const placeholder=type==='Malha'?'Selecione a malha':'Selecione o tecido';
+  return options([['',placeholder],...names.map(name=>[name,name.toLocaleUpperCase('pt-BR')])]);
+}
+function openForm(type){
+  if(!connected||demo) return;
+  if(busy){notify('Aguarde a atualização do estoque.');return;}
+  stopScanner();
+  formMoveId=crypto.randomUUID();
+  entryPieceIds=[formMoveId];
+  formType=type;
+  $('#dialog').classList.toggle('withdrawal',type==='saida');
+  $('#save-movement').textContent=type==='saida'?'Confirmar saída':'Salvar';
+  $('#error').textContent='';
+  $('#dialog-title').textContent={entrada:'Registrar entrada',saida:'Registrar saída',supplier:'Novo fornecedor'}[type];
+  const date=field('Data',`<input name="date" type="date" required value="${localDate()}" max="${localDate()}">`);
+  const note=field('Observação <small>(opcional)</small>','<input name="note" maxlength="160" placeholder="Ex. compra ou produção">',true);
+  if(type==='supplier'){
+    $('#fields').innerHTML=field('Nome do fornecedor','<input name="name" maxlength="100" required>',true);
+  }else if(type==='entrada'){
+    $('#fields').innerHTML=
+      `<fieldset class="material-tabs wide"><legend>Tipo de material</legend>
+        <div class="material-tab-options">
+          <label><input type="radio" name="material-type" value="Malha" checked><span>Malhas</span></label>
+          <label><input type="radio" name="material-type" value="Tecido"><span>Tecidos</span></label>
+        </div>
+      </fieldset>`+
+      field('<span id="material-label">Malha</span>','<select name="material" required>'+materialOptions('Malha')+'</select>',true)+
+      field('Fornecedor','<select name="supplier" required><option value="">Selecione</option>'+options([...initialSuppliers,...real.suppliers].sort((a,b)=>a.localeCompare(b,'pt-BR')).map(name=>[name,name]))+'</select>',true)+
+      field('Formato','<input id="material-format" value="Tubular" readonly>')+
+      field('Largura (cm)','<input name="width" type="number" required min="0.1" max="1000" step="0.1" inputmode="decimal">')+
+      field('Número de peças','<input name="piece-count" type="number" required min="1" max="'+maxEntryPieces+'" step="1" value="1" inputmode="numeric">')+
+      date+'<div id="piece-measures" class="piece-measures wide"></div>'+note;
+    showEntryMeasures();
+  }else{
+    const available=availablePieces(real);
+    if(!available.length){notify('Registre uma entrada antes de dar saída.');return;}
+    $('#fields').innerHTML=
+      field('Buscar por material ou código','<input type="search" id="piece-search" placeholder="Ex. Pique ou código da peça">',true)+
+      field('Peça inteira em estoque','<select name="piece" required>'+pieceOptions(available)+'</select>',true)+
+      '<div class="piece-preview wide" id="piece-preview" hidden></div>'+
+      '<div class="scan-panel wide" id="scan-panel" hidden><video id="scan-video" playsinline muted hidden aria-label="Câmera para ler o QR Code"></video><p id="scan-status" role="status"></p><button type="button" class="secondary" id="stop-scan">Fechar câmera</button></div>'+
+      date+note+
+      '<div class="scan-float wide"><button type="button" class="secondary" id="start-scan">Escanear peça</button></div>';
+
+  }
+  $('#dialog').showModal();
+}
+function pieceOptions(pieces,selected=''){
+  return options([['','Selecione a peça'],...pieces.map(piece=>{
+    const product=real.products.find(p=>p.id===piece.product);
+    return [piece.pieceId,`${product.name} · ${fmt.format(piece.qty)} ${product.unit} · ${product.supplier} · ${pieceCode(piece.pieceId)}`];
+  })],selected);
+}
+function refreshPieceSearch(){
+  const query=normalize($('#piece-search').value.trim());
+  const select=$('#entry [name="piece"]');
+  const available=availablePieces(real).filter(piece=>{
+    const product=real.products.find(p=>p.id===piece.product);
+    return normalize(`${product.name} ${product.supplier} ${pieceCode(piece.pieceId)} ${piece.pieceId}`).includes(query);
+  });
+  select.innerHTML=pieceOptions(available,select.value);
+  select.options[0].textContent=available.length?'Selecione a peça':'Nenhuma peça encontrada';
+  showSelectedPiece();
+}
+function showSelectedPiece(){
+  const id=$('#entry [name="piece"]').value;
+  const piece=availablePieces(real).find(item=>item.pieceId===id);
+  const preview=$('#piece-preview');
+  preview.hidden=!piece;
+  $('#error').textContent='';
+  if(!piece) return;
+  const product=real.products.find(p=>p.id===piece.product);
+  preview.innerHTML=`<strong>${escape(product.name)} · ${fmt.format(piece.qty)} ${product.unit}</strong><span>${escape(product.supplier)} · ${fmt.format(product.width)} cm · ${product.format}</span><span>Peça ${escape(pieceCode(id))}</span>`;
+}
+const labelPrefix='rosa-peca:';
+function selectScannedPiece(raw){
+  const code=raw.trim().toLowerCase();
+  const id=code.startsWith(labelPrefix)?code.slice(labelPrefix.length):code;
+  const available=availablePieces(real);
+  const exact=available.find(piece=>piece.pieceId.toLowerCase()===id);
+  const matching=available.filter(piece=>pieceCode(piece.pieceId).toLowerCase()===id);
+  const piece=exact||(matching.length===1?matching[0]:null);
+  if(!piece) return false;
+  $('#piece-search').value='';
+  refreshPieceSearch();
+  $('#entry [name="piece"]').value=piece.pieceId;
+  showSelectedPiece();
+  return true;
+}
+let scanSession;
+function stopScanner(){
+  if(!scanSession) return;
+  cancelAnimationFrame(scanSession.frame);
+  scanSession.stream?.getTracks().forEach(track=>track.stop());
+  const video=$('#scan-video');
+  if(video) video.srcObject=null;
+  scanSession=null;
+  if($('#scan-panel')) $('#scan-panel').hidden=true;
+  if($('#start-scan')) $('#start-scan').disabled=false;
+}
+async function startScanner(){
+  stopScanner();
+  const panel=$('#scan-panel'), status=$('#scan-status'), video=$('#scan-video');
+  panel.hidden=false;
+  video.hidden=true;
+  panel.scrollIntoView({block:'nearest'});
+  status.textContent='Abrindo a câmera…';
+  $('#start-scan').disabled=true;
+  const session={};
+  scanSession=session;
+  try{
+    if(!navigator.mediaDevices?.getUserMedia||!window.jsQR) throw new Error('scanner unavailable');
+    const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
+    if(scanSession!==session){stream.getTracks().forEach(track=>track.stop());return;}
+    session.stream=stream;
+    video.srcObject=stream;
+    video.hidden=false;
+    await video.play();
+    if(scanSession!==session) return;
+    status.textContent='Aponte a câmera para o QR Code da peça.';
+    const canvas=document.createElement('canvas');
+    const context=canvas.getContext('2d',{willReadFrequently:true});
+    let lastFrame=0;
+    const read=(now)=>{
+      if(now-lastFrame>=150&&video.readyState>=2&&video.videoWidth){
+        lastFrame=now;
+        const scale=Math.min(1,640/Math.max(video.videoWidth,video.videoHeight));
+        canvas.width=Math.round(video.videoWidth*scale);
+        canvas.height=Math.round(video.videoHeight*scale);
+        context.drawImage(video,0,0,canvas.width,canvas.height);
+        const pixels=context.getImageData(0,0,canvas.width,canvas.height);
+        const result=window.jsQR(pixels.data,pixels.width,pixels.height,{inversionAttempts:'dontInvert'});
+        if(result){
+          const found=selectScannedPiece(result.data);
+          stopScanner();
+          if(found){
+            $('#piece-preview').scrollIntoView({block:'nearest'});
+            notify('Peça encontrada. Confira os dados e confirme a saída.');
+          }else{
+            $('#error').textContent='QR Code sem peça disponível neste estoque. Busque pelo material ou tente outro código.';
+            $('#error').scrollIntoView({block:'nearest'});
+          }
+          $('#start-scan').focus({preventScroll:true});
+          return;
+        }
+      }
+      session.frame=requestAnimationFrame(read);
+    };
+    session.frame=requestAnimationFrame(read);
+  }catch{
+    if(scanSession!==session) return;
+    stopScanner();
+    panel.hidden=false;
+    video.hidden=true;
+    status.textContent='Câmera indisponível. Verifique a permissão ou busque pelo material ou código.';
+  }
+}
+function openPieceLabel(id){
+  openPieceLabels([id]);
+}
+function openPieceLabels(ids){
+  if(!window.qrcode) return;
+  const labels=ids.map(id=>{
+    const piece=real.moves.find(move=>move.type==='entrada'&&(move.pieceId||move.id)===id);
+    if(!piece) return '';
+    const product=real.products.find(p=>p.id===piece.product);
+    const qr=window.qrcode(0,'M');
+    qr.addData(labelPrefix+id);
+    qr.make();
+    return `<article class="qr-label">${qr.createImgTag(4,16,'QR Code da peça')}<strong>${escape(product.name)} · ${fmt.format(piece.qty)} ${product.unit}</strong><span>Peça ${escape(pieceCode(id))}</span><span>${escape(product.supplier)} · ${fmt.format(product.width)} cm · ${product.format}</span></article>`;
+  }).filter(Boolean);
+  if(!labels.length) return;
+  $('#label-title').textContent=labels.length===1?'Etiqueta da peça':`Etiquetas das ${labels.length} peças`;
+  $('#print-label').textContent=labels.length===1?'Imprimir etiqueta':'Imprimir todas as etiquetas';
+  $('#piece-label').innerHTML=labels.join('');
+  $('#label-dialog').showModal();
+}
+function showEntryMeasures(reset=false){
+  const count=$('#entry [name="piece-count"]');
+  const material=materials.find(m=>m.name===$('#entry [name="material"]').value);
+  const container=$('#piece-measures');
+  const previous=reset?[]:[...container.querySelectorAll('input')].map(input=>input.value);
+  const size=count.validity.valid?Number(count.value):0;
+  container.innerHTML=Array.from({length:size},(_,index)=>{
+    if(!entryPieceIds[index]) entryPieceIds[index]=crypto.randomUUID();
+    return field(`Peça ${index+1} · ${material?unitsForEntry(material.category):'peso ou comprimento'}`,
+      `<input name="piece-qty-${index}" type="number" required ${material?'':'disabled'} min="0.001" max="999999999" step="0.001" inputmode="decimal" value="${escape(previous[index]??'')}">`);
+  }).join('');
+}
+let timer;
+function notify(message){
+  $('#toast').textContent=message;
+  clearTimeout(timer);
+  timer=setTimeout(()=>{$('#toast').textContent='';},4500);
+}
+async function save(fields){
+  if(real.moves.some(move=>move.id===formMoveId)){
+    finishSave();
+    return;
+  }
+  const next=structuredClone(real);
+  if(formType==='supplier'){
+    const name=fields.name.trim();
+    if(!name||[...initialSuppliers,...real.suppliers].some(s=>normalize(s)===normalize(name))){
+      $('#error').textContent='Informe um nome de fornecedor diferente dos já cadastrados.';
+      return;
+    }
+    next.suppliers.push(name);
+  }else{
+    let moves;
+    if(formType==='entrada'){
+      const material=materials.find(m=>m.name===fields.material);
+      const product={...material,format:formatFor(material.category),width:Number(fields.width),supplier:fields.supplier,unit:unitFor(material.category)};
+      let id=next.products.find(p=>Object.keys(product).every(key=>p[key]===product[key]))?.id;
+      if(!id){
+        id=crypto.randomUUID();
+        next.products.push({...product,id});
+      }
+      const count=Number(fields['piece-count']);
+      if(!Number.isInteger(count)||count<1||count>maxEntryPieces){
+        $('#error').textContent='Informe de 1 a 100 peças.';
+        return;
+      }
+      moves=entryPieceIds.slice(0,count).map((pieceId,index)=>({
+        id:pieceId,pieceId,product:id,qty:Number(fields['piece-qty-'+index]),entryBatch:formMoveId
+      }));
+      if(moves.length!==count||moves.some(move=>!Number.isFinite(move.qty)||move.qty<0.001||move.qty>999999999)){
+        $('#error').textContent='Informe o peso ou comprimento de todas as peças.';
+        return;
+      }
+    }else{
+      const piece=availablePieces(real).find(item=>item.pieceId===fields.piece);
+      if(!piece){
+        $('#error').textContent='Essa peça já saiu do estoque. Feche e abra o formulário para atualizar a lista.';
+        return;
+      }
+      if(fields.date<piece.date){
+        $('#error').textContent=`Esta peça está disponível a partir de ${day(piece.date)}.`;
+        return;
+      }
+      moves=[{id:formMoveId,pieceId:piece.pieceId,product:piece.product,qty:piece.qty}];
+    }
+    next.moves.push(...moves.map(move=>({...move,type:formType,date:fields.date,note:fields.note.trim()})));
+  }
+  if(!await writeStock(next)){
+    if(real.moves.some(move=>move.id===formMoveId)){
+      finishSave();
+      return;
+    }
+    if(formType==='saida') refreshPieceSearch();
+    $('#error').textContent='O estoque mudou em outro aparelho. Confira os dados e confirme novamente.';
+    return;
+  }
+  finishSave();
+}
+function finishSave(){
+  $('#dialog').close();
+  render();
+  if(formType==='supplier') notify('Fornecedor cadastrado.');
+  else {
+    const move=real.moves.find(item=>item.id===formMoveId);
+    const code=pieceCode(move.pieceId);
+    if(formType==='entrada'){
+      const ids=real.moves.filter(item=>item.entryBatch===formMoveId).map(item=>item.pieceId);
+      openPieceLabels(ids);
+      notify(ids.length===1?`Peça ${code} cadastrada.`:`${ids.length} peças cadastradas.`);
+    }else notify(`Saída da peça ${code} registrada.`);
+  }
+}
+function navigate(target){
+  page=target;
+  render();
+  window.scrollTo(0,0);
+}
+document.addEventListener('click',event=>{
+  const button=event.target.closest('button');
+  if(!button) return;
+  if(button.dataset.page||button.dataset.link) navigate(button.dataset.page||button.dataset.link);
+  if(button.id==='show-demo'){demo=true;render();}
+  if(button.id==='exit-demo'){demo=false;render();}
+  if(button.id==='retry-sync') refreshStock();
+  if(button.id==='import-stock') importStock();
+  if(button.id==='export-stock') exportStock();
+  if(button.id==='import-file-button') $('#import-file').click();
+  if(button.id==='new-in') openForm('entrada');
+  if(button.id==='new-out') openForm('saida');
+  if(button.id==='start-scan') startScanner();
+  if(button.id==='stop-scan'){
+    stopScanner();
+    $('#scan-panel').hidden=true;
+    $('#start-scan').focus();
+  }
+  if(button.dataset.label) openPieceLabel(button.dataset.label);
+  if(button.id==='close-label') $('#label-dialog').close();
+  if(button.id==='print-label') window.print();
+  if(button.id==='add-supplier') openForm('supplier');
+  if(button.id==='close'||button.id==='cancel') $('#dialog').close();
+});
+$('#content').addEventListener('change',event=>{
+  const {id,value}=event.target;
+  if(id==='period') period=value;
+  else if(id==='category') stockCategory=value;
+  else if(id==='move-type') moveType=value;
+  else return;
+  render();
+  $('#'+id)?.focus();
+});
+$('#content').addEventListener('input',event=>{
+  if(event.target.id!=='search') return;
+  stockSearch=event.target.value;
+  const items=data().products.filter(p=>(!stockCategory||p.category===stockCategory)&&normalize([p.name,p.supplier,p.format].join(' ')).includes(normalize(stockSearch)));
+  $('#stock-table').innerHTML=inventoryTable(items);
+});
+$('#dialog').addEventListener('close',stopScanner);
+window.addEventListener('pagehide',stopScanner);
+$('#entry').addEventListener('input',event=>{
+  if(event.target.id==='piece-search') refreshPieceSearch();
+});
+$('#entry').addEventListener('change',event=>{
+  const {name,value}=event.target;
+  if(name==='piece'){showSelectedPiece();return;}
+  if(name==='piece-count'){showEntryMeasures();return;}
+  const select=$('#entry [name="material"]');
+  if(name==='material-type'){
+    select.innerHTML=materialOptions(value);
+    $('#material-label').textContent=value;
+    $('#material-format').value=formatFor(value);
+  }else if(name!=='material'){
+    return;
+  }
+  showEntryMeasures(true);
+});
+let saving=false;
+$('#dialog').addEventListener('cancel',event=>{
+  if(saving) event.preventDefault();
+});
+$('#entry').addEventListener('submit',async event=>{
+  event.preventDefault();
+  if(saving) return;
+  const fields=Object.fromEntries(new FormData(event.target));
+  const controls=[...event.target.elements].filter(control=>!control.disabled);
+  saving=true;
+  busy=true;
+  controls.forEach(control=>{control.disabled=true;});
+  $('#error').textContent='';
+  try{
+    await fetchStock();
+    await save(fields);
+    updateSync();
+  }catch(error){
+    $('#error').textContent=error.message;
+  }finally{
+    controls.forEach(control=>{control.disabled=false;});
+    saving=false;
+    busy=false;
+    $('#import-stock').disabled=false;
+  }
+});
+hydrateIcons();
+render();
+refreshStock();
+window.addEventListener('focus',refreshStock);
+window.addEventListener('rosa-auth',refreshStock);
+document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden) refreshStock();
+});
+setInterval(()=>{
+  if(!document.hidden) refreshStock();
+}, 8000);

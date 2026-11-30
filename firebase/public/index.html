@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0c1117">
+<title>Rosa | Estoque Têxtil</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="vendor/jsQR.js"></script>
+<script defer src="vendor/qrcode.js"></script>
+<meta name="stock-provider" content="firebase">
+<script defer src="app.js"></script>
+</head>
+<body>
+<div class="layout">
+<aside>
+<div class="brand"><div class="logo" data-icon="layers"></div><div>Rosa <span>Ateliê</span><small>Estoque Têxtil</small></div></div>
+<nav aria-label="Navegação principal">
+<button data-page="painel"><i data-icon="grid"></i>Painel</button>
+<button data-page="estoque"><i data-icon="box"></i>Estoque</button>
+<button data-page="movimentos"><i data-icon="activity"></i>Movimentações</button>
+<button data-page="fornecedores"><i data-icon="truck"></i>Fornecedores</button>
+</nav>
+<div class="aside-foot"><i data-icon="database"></i> Estoque compartilhado</div>
+</aside>
+<main>
+<header><div><p class="crumb">Gestão têxtil <span>/</span> <span id="crumb"></span></p><h1 id="heading"></h1><p class="subtitle" id="subtitle"></p></div><div class="actions"><button class="secondary" id="new-out"><i data-icon="out"></i>Registrar saída</button><button class="primary" id="new-in"><i data-icon="plus"></i>Registrar entrada</button></div></header>
+<div id="demo-banner" class="demo" hidden><span><strong>Modo demonstração</strong> · Dados fictícios</span><button class="secondary" id="exit-demo">Voltar ao estoque real</button></div>
+<div id="sync-bar" class="sync-bar">
+<span id="sync-status" role="status">Conectando ao estoque compartilhado…</span>
+<div class="actions"><button type="button" class="secondary" id="firebase-auth" hidden>Entrar com Google</button><button type="button" class="secondary" id="export-stock" hidden>Baixar cópia do estoque</button><button type="button" class="secondary" id="import-file-button" hidden>Importar arquivo</button><input type="file" id="import-file" accept=".json,application/json" hidden><button type="button" class="secondary" id="retry-sync" hidden>Atualizar</button><button type="button" class="secondary" id="import-stock" hidden>Importar dados deste navegador</button></div>
+</div>
+<div id="content"></div>
+</main>
+</div>
+<dialog id="dialog"><form id="entry"><div class="dialog-head"><h2 id="dialog-title"></h2><button type="button" class="close secondary" aria-label="Fechar" id="close">×</button></div><div id="fields" class="fields"></div><p class="error" id="error" role="alert"></p><div class="actions dialog-actions"><button type="button" id="cancel" class="secondary">Cancelar</button><button class="primary" id="save-movement">Salvar</button></div></form></dialog>
+<dialog id="label-dialog" aria-labelledby="label-title"><div class="dialog-head"><h2 id="label-title">Etiqueta da peça</h2><button type="button" class="close secondary" id="close-label" aria-label="Fechar">×</button></div><div id="piece-label"></div><button type="button" class="primary" id="print-label">Imprimir etiqueta</button></dialog>
+<div id="toast" role="status"></div>
+</body>
+</html>
