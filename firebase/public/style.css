@@ -61,3 +61,6 @@ dialog{border:1px solid #405266;border-radius:15px;background:var(--card);color:
 #invoice-dialog{width:min(760px,calc(100% - 24px))}
 #invoice-status,#invoice-preview p{color:var(--muted);font-size:.88rem}
 #invoice-preview td:nth-child(2){white-space:normal;min-width:140px}
+#content>.panel+.panel{margin-top:14px}
+.fields textarea{font:inherit;color:var(--fg);background:#101923;border:1px solid #364655;border-radius:8px;padding:8px 10px;resize:vertical;width:100%}
+#catalog-help{color:var(--muted)}
