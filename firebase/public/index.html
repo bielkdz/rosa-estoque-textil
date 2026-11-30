@@ -11,7 +11,7 @@
 <meta name="stock-provider" content="firebase">
 <script defer src="app.js"></script>
 </head>
-<body>
+<body class="firebase-locked">
 <div class="layout">
 <aside>
 <div class="brand"><div class="logo" data-icon="layers"></div><div>Rosa <span>Ateliê</span><small>Estoque Têxtil</small></div></div>
@@ -28,8 +28,15 @@
 <div id="demo-banner" class="demo" hidden><span><strong>Modo demonstração</strong> · Dados fictícios</span><button class="secondary" id="exit-demo">Voltar ao estoque real</button></div>
 <div id="sync-bar" class="sync-bar">
 <span id="sync-status" role="status">Conectando ao estoque compartilhado…</span>
-<div class="actions"><button type="button" class="secondary" id="firebase-auth" hidden>Entrar com Google</button><button type="button" class="secondary" id="export-stock" hidden>Baixar cópia do estoque</button><button type="button" class="secondary" id="import-file-button" hidden>Importar arquivo</button><input type="file" id="import-file" accept=".json,application/json" hidden><button type="button" class="secondary" id="retry-sync" hidden>Atualizar</button><button type="button" class="secondary" id="import-stock" hidden>Importar dados deste navegador</button></div>
+<div class="actions"><button type="button" class="secondary" id="firebase-auth" hidden>Sair</button><button type="button" class="secondary" id="export-stock" hidden>Baixar cópia do estoque</button><button type="button" class="secondary" id="import-file-button" hidden>Importar arquivo</button><input type="file" id="import-file" accept=".json,application/json" hidden><button type="button" class="secondary" id="retry-sync" hidden>Atualizar</button><button type="button" class="secondary" id="import-stock" hidden>Importar dados deste navegador</button></div>
 </div>
+<form id="firebase-login" class="panel login-panel" hidden>
+<h2>Acessar o estoque</h2>
+<label>Usuário<input type="text" name="usuario" minlength="3" maxlength="32" pattern="[A-Za-z0-9_]+" autocapitalize="none" spellcheck="false" autocomplete="username" required></label>
+<label>Senha<input type="password" name="password" autocomplete="current-password" required></label>
+<p id="firebase-login-error" class="error" role="alert"></p>
+<button type="submit" class="primary">Entrar</button>
+</form>
 <div id="content"></div>
 </main>
 </div>

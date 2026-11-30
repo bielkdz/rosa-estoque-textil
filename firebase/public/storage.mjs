@@ -1,5 +1,5 @@
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/12.6.0/firebase-app.js';
-import {getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut} from 'https://www.gstatic.com/firebasejs/12.6.0/firebase-auth.js';
+import {getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut} from 'https://www.gstatic.com/firebasejs/12.6.0/firebase-auth.js';
 import {doc, getFirestore, runTransaction} from 'https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore.js';
 
 const response = (data, status = 200, tag) => Response.json(data, {
@@ -18,26 +18,66 @@ const chunk = (index) => doc(meta, 'partes', String(index));
 const maxBytes = 8_000_000;
 const chunkLength = 120_000;
 
-onAuthStateChanged(auth, user => {
-  authButton.hidden = false;
-  authButton.textContent = user ? 'Sair' : 'Entrar com Google';
-  authButton.onclick = async () => {
-    authButton.disabled = true;
-    try {
-      if (user) await signOut(auth);
-      else await signInWithPopup(auth, new GoogleAuthProvider());
-    } catch {
-      document.getElementById('sync-status').textContent = 'Não foi possível entrar. Verifique se o navegador permitiu a janela do Google.';
-    } finally {
-      authButton.disabled = false;
-    }
-  };
+const loginForm = document.getElementById('firebase-login');
+const loginError = document.getElementById('firebase-login-error');
+let passwordSession = false;
+
+onAuthStateChanged(auth, async user => {
+  const token = user ? await user.getIdTokenResult().catch(() => null) : null;
+  if (user !== auth.currentUser) return;
+  passwordSession = token?.signInProvider === 'password';
+  loginForm.hidden = passwordSession;
+  authButton.hidden = !passwordSession;
+  document.body.classList.toggle('firebase-locked', !passwordSession);
+  if (user && !passwordSession) await signOut(auth).catch(() => {});
   window.dispatchEvent(new Event('rosa-auth'));
+});
+
+loginForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  const submit = loginForm.querySelector('button');
+  if (submit.disabled) return;
+  submit.disabled = true;
+  loginError.textContent = '';
+  const {usuario, password} = loginForm.elements;
+  const username = usuario.value.trim().toLowerCase();
+  try {
+    if (!/^[a-z0-9_]{3,32}$/.test(username)) {
+      loginError.textContent = 'Digite um usuário de 3 a 32 caracteres, com letras, números ou sublinhado.';
+      return;
+    }
+    await signInWithEmailAndPassword(auth, username + '@usuarios.rosa-estoque-textil.firebaseapp.com', password.value);
+    loginForm.reset();
+  } catch (error) {
+    loginError.textContent = error.code === 'auth/operation-not-allowed'
+      ? 'O acesso por e-mail e senha ainda precisa ser ativado.'
+      : error.code === 'auth/network-request-failed'
+        ? 'Falha de conexão. Tente novamente.'
+        : error.code === 'auth/too-many-requests'
+          ? 'Muitas tentativas. Aguarde um pouco antes de tentar de novo.'
+          : 'Usuário ou senha inválidos.';
+  } finally {
+    submit.disabled = false;
+  }
+});
+
+authButton.addEventListener('click', async () => {
+  authButton.disabled = true;
+  try {
+    await signOut(auth);
+    window.location.reload();
+  } catch {
+    document.getElementById('sync-status').textContent = 'Não foi possível sair. Tente novamente.';
+    authButton.disabled = false;
+  }
 });
 
 export async function request({method = 'GET', headers = {}, body} = {}) {
   await auth.authStateReady();
-  if (!auth.currentUser) return response({error:'Entre com Google para acessar o estoque.'}, 401);
+  const token = await auth.currentUser?.getIdTokenResult().catch(() => null);
+  if (token?.signInProvider !== 'password') {
+    return response({error:'Entre com usuário e senha para acessar o estoque.'}, 401);
+  }
   try {
     if (method === 'GET') return await runTransaction(db, async transaction => {
       const snapshot = await transaction.get(meta);
