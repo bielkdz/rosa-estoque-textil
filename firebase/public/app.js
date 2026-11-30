@@ -283,11 +283,17 @@ function panel(title,body,extra='',symbol=''){
 function table(headers,rows){
   return `<div class="table-wrap"><table><thead><tr>${headers.map(h=>`<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
 }
+function colorLabel(product){
+  return product.color ? [product.color, product.colorCode].filter(Boolean).join(' · ') : 'Cor não informada';
+}
+function productSearch(product){
+  return [product.name,product.supplier,product.format,product.color,product.colorCode].join(' ');
+}
 function movementTable(items){
   if(!items.length) return empty('Nenhuma movimentação registrada.');
-  return table(['Data','Tipo','Material','Formato','Fornecedor','Peça','Peso ou comprimento','Observação'],items.map(m=>{
+  return table(['Data','Tipo','Material','Cor','Formato','Fornecedor','Peça','Peso ou comprimento','Observação'],items.map(m=>{
     const p=data().products.find(p=>p.id===m.product);
-    return `<tr><td>${day(m.date)}</td><td>${tag(m.type)}</td><td><strong>${escape(p.name)}</strong></td><td>${p.format} · ${fmt.format(p.width)} cm</td><td>${escape(p.supplier)}</td><td>${m.pieceId?escape(pieceCode(m.pieceId)):'—'}${!demo&&m.type==='entrada'?` <button type="button" class="secondary label-action" data-label="${escape(m.pieceId||m.id)}">Etiqueta</button>`:''}</td><td>${fmt.format(m.qty)} ${p.unit}</td><td>${escape(m.note||'—')}</td></tr>`;
+    return `<tr><td>${day(m.date)}</td><td>${tag(m.type)}</td><td><strong>${escape(p.name)}</strong></td><td>${escape(colorLabel(p))}</td><td>${p.format} · ${fmt.format(p.width)} cm</td><td>${escape(p.supplier)}</td><td>${m.pieceId?escape(pieceCode(m.pieceId)):'—'}${!demo&&m.type==='entrada'?` <button type="button" class="secondary label-action" data-label="${escape(m.pieceId||m.id)}">Etiqueta</button>`:''}</td><td>${fmt.format(m.qty)} ${p.unit}</td><td>${escape([m.invoice?'NF-e '+m.invoice.number+' · item '+m.invoice.line:'',m.note].filter(Boolean).join(' · ')||'—')}</td></tr>`;
   }));
 }
 function metric(label,value,caption,symbol,tone){
@@ -325,15 +331,15 @@ function dashboard(){
   </div>${legacyNotice}${panel('Últimas movimentações',movementTable(sortMoves(moves).slice(0,5)),'<button class="secondary" data-link="movimentos">Ver histórico</button>','clock')}`;
 }
 function inventory(){
-  const items=data().products.filter(p=>(!stockCategory||p.category===stockCategory)&&normalize([p.name,p.supplier,p.format].join(' ')).includes(normalize(stockSearch)));
-  return `<div class="toolbar"><div class="filters"><input type="search" id="search" aria-label="Buscar material" placeholder="Buscar material ou fornecedor" value="${escape(stockSearch)}"><select id="category" aria-label="Categoria">${options([['','Todas as categorias'],...Object.keys(groups).map(name=>[name,name])],stockCategory)}</select></div></div><div id="stock-table">${inventoryTable(items)}</div>`;
+  const items=data().products.filter(p=>(!stockCategory||p.category===stockCategory)&&normalize(productSearch(p)).includes(normalize(stockSearch)));
+  return `<div class="toolbar"><div class="filters"><input type="search" id="search" aria-label="Buscar material" placeholder="Buscar material, cor ou fornecedor" value="${escape(stockSearch)}"><select id="category" aria-label="Categoria">${options([['','Todas as categorias'],...Object.keys(groups).map(name=>[name,name])],stockCategory)}</select></div></div><div id="stock-table">${inventoryTable(items)}</div>`;
 }
 function inventoryTable(items){
   const pieces=availablePieces(data());
-  return panel('Saldo por material',items.length?table(['Material','Categoria','Formato','Largura','Fornecedor','Peças disponíveis','Peso ou comprimento'],items.map(p=>{
+  return panel('Saldo por material',items.length?table(['Material','Cor','Categoria','Formato','Largura','Fornecedor','Peças disponíveis','Peso ou comprimento'],items.map(p=>{
     const available=pieces.filter(piece=>piece.product===p.id);
     const total=available.reduce((sum,piece)=>sum+piece.qty,0);
-    return `<tr><td><strong>${escape(p.name)}</strong></td><td><span class="tag">${p.category}</span></td><td>${p.format}</td><td>${fmt.format(p.width)} cm</td><td>${escape(p.supplier)}</td><td><strong>${fmt.format(available.length)}</strong></td><td>${fmt.format(total)} ${p.unit}</td></tr>`;
+    return `<tr><td><strong>${escape(p.name)}</strong></td><td>${escape(colorLabel(p))}</td><td><span class="tag">${p.category}</span></td><td>${p.format}</td><td>${fmt.format(p.width)} cm</td><td>${escape(p.supplier)}</td><td><strong>${fmt.format(available.length)}</strong></td><td>${fmt.format(total)} ${p.unit}</td></tr>`;
   })):empty('Nenhum material com essa combinação. Registre uma entrada para adicionar estoque.'));
 }
 function history(){
@@ -357,6 +363,9 @@ function render(){
   document.querySelectorAll('[data-page]').forEach(button=>button.setAttribute('aria-current',button.dataset.page===page?'page':'false'));
   $('#content').innerHTML={painel:dashboard,estoque:inventory,movimentos:history,fornecedores:suppliers}[page]();
 }
+let currentInvoice;
+let invoiceRead=0;
+let entryInvoice;
 let formType;
 let formMoveId;
 let entryPieceIds;
@@ -367,13 +376,85 @@ function materialOptions(type){
   const placeholder=type==='Malha'?'Selecione a malha':'Selecione o tecido';
   return options([['',placeholder],...names.map(name=>[name,name.toLocaleUpperCase('pt-BR')])]);
 }
-function openForm(type){
+function parseInvoice(xml){
+  if(/<!DOCTYPE/i.test(xml)) throw new Error('Selecione um XML de NF-e sem declaração DOCTYPE.');
+  const parsed=new DOMParser().parseFromString(xml,'application/xml');
+  const root=parsed.documentElement;
+  const children=(node,name)=>node?[...node.children].filter(child=>child.localName===name):[];
+  const child=(node,name)=>children(node,name)[0];
+  const value=(node,name)=>child(node,name)?.textContent.trim()||'';
+  const invalid=()=>new Error('O arquivo não contém uma NF-e modelo 55 com itens válidos.');
+  const nfe=root.localName==='NFe'?root:root.localName==='nfeProc'?child(root,'NFe'):null;
+  const info=child(nfe,'infNFe');
+  const identification=child(info,'ide');
+  const key=info?.getAttribute('Id')?.match(/^NFe([0-9]{44})$/)?.[1];
+  const number=value(identification,'nNF');
+  const issueDate=(value(identification,'dhEmi')||value(identification,'dEmi')).slice(0,10);
+  const supplier=value(child(info,'emit'),'xNome');
+  const items=children(info,'det').map(row=>{
+    const product=child(row,'prod');
+    return {
+      line:row.getAttribute('nItem'),description:value(product,'xProd'),code:value(product,'cProd'),
+      unit:value(product,'uCom'),quantity:Number(value(product,'qCom'))
+    };
+  });
+  if(!key||value(identification,'mod')!=='55'||!/^\d{1,9}$/.test(number)||!/^\d{4}-\d{2}-\d{2}$/.test(issueDate)||
+     !supplier||supplier.length>100||!items.length||new Set(items.map(item=>item.line)).size!==items.length||
+     items.some(item=>!/^\d{1,3}$/.test(item.line)||!item.description||!item.unit||!Number.isFinite(item.quantity)||item.quantity<=0)) throw invalid();
+  return {key,number,issueDate,supplier,items};
+}
+function invoiceItemSaved(key,line){
+  return real.moves.some(move=>move.invoice?.key===key&&move.invoice.line===line);
+}
+function invoiceItemSummary(item){
+  return `<div class="piece-preview wide"><strong>NF-e ${escape(item.number)} · item ${escape(item.line)}</strong><span>${escape(item.description)} · ${fmt.format(item.quantity)} ${escape(item.unit)}</span><span>Confira a quantidade recebida e informe a medida de cada peça.</span></div>`;
+}
+function showInvoice(){
+  if(!connected||demo) return;
+  const preview=$('#invoice-preview');
+  const status=$('#invoice-status');
+  status.textContent='';
+  if(!currentInvoice) preview.innerHTML='';
+  else{
+    const {key,number,issueDate,supplier,items}=currentInvoice;
+    const pending=items.filter(item=>!invoiceItemSaved(key,item.line)).length;
+    status.textContent=pending?`${items.length-pending} de ${items.length} itens lançados.`:'Todos os itens desta nota já foram lançados.';
+    preview.innerHTML=`<h3>NF-e ${escape(number)}</h3><p>${escape(supplier)} · emissão em ${day(issueDate)}</p>`+
+      table(['Item','Descrição','Código','Quantidade','Entrada'],items.map(item=>{
+        const saved=invoiceItemSaved(key,item.line);
+        return `<tr><td>${escape(item.line)}</td><td>${escape(item.description)}</td><td>${escape(item.code||'—')}</td><td>${fmt.format(item.quantity)} ${escape(item.unit)}</td><td>${saved?'Lançado':`<button type="button" class="secondary" data-invoice-line="${escape(item.line)}">Conferir item</button>`}</td></tr>`;
+      }));
+  }
+  if(!$('#invoice-dialog').open) $('#invoice-dialog').showModal();
+}
+$('#invoice-file').addEventListener('change',async event=>{
+  const file=event.target.files[0];
+  event.target.value='';
+  if(!file) return;
+  const reading=++invoiceRead;
+  currentInvoice=null;
+  $('#invoice-preview').innerHTML='';
+  $('#invoice-status').textContent='Lendo arquivo…';
+  try{
+    if(file.size>5*1024*1024) throw new Error('Selecione um XML de até 5 MB.');
+    const bytes=new Uint8Array(await file.arrayBuffer());
+    const header=new TextDecoder().decode(bytes.slice(0,200));
+    const encoding=header.match(/encoding=["']([^"']+)["']/i)?.[1]||'utf-8';
+    if(reading!==invoiceRead) return;
+    currentInvoice=parseInvoice(new TextDecoder(encoding,{fatal:true}).decode(bytes));
+    if($('#invoice-dialog').open) showInvoice();
+  }catch(error){
+    if(reading===invoiceRead) $('#invoice-status').textContent=error.message||'Não foi possível ler o XML.';
+  }
+});
+function openForm(type, invoiceLine=null){
   if(!connected||demo) return;
   if(busy){notify('Aguarde a atualização do estoque.');return;}
   stopScanner();
   formMoveId=crypto.randomUUID();
   entryPieceIds=[formMoveId];
   formType=type;
+  entryInvoice=invoiceLine;
   $('#dialog').classList.toggle('withdrawal',type==='saida');
   $('#save-movement').textContent=type==='saida'?'Confirmar saída':'Salvar';
   $('#error').textContent='';
@@ -383,7 +464,12 @@ function openForm(type){
   if(type==='supplier'){
     $('#fields').innerHTML=field('Nome do fornecedor','<input name="name" maxlength="100" required>',true);
   }else if(type==='entrada'){
+    const supplierNames=[...initialSuppliers,...real.suppliers];
+    const invoiceSupplier=entryInvoice&&(supplierNames.find(name=>normalize(name)===normalize(entryInvoice.supplier))||entryInvoice.supplier);
+    if(invoiceSupplier&&!supplierNames.includes(invoiceSupplier)) supplierNames.push(invoiceSupplier);
+    supplierNames.sort((a,b)=>a.localeCompare(b,'pt-BR'));
     $('#fields').innerHTML=
+      (entryInvoice?invoiceItemSummary(entryInvoice):'<div class="wide"><button type="button" id="open-invoice" class="secondary">Importar XML da NF-e</button></div>')+
       `<fieldset class="material-tabs wide"><legend>Tipo de material</legend>
         <div class="material-tab-options">
           <label><input type="radio" name="material-type" value="Malha" checked><span>Malhas</span></label>
@@ -391,9 +477,11 @@ function openForm(type){
         </div>
       </fieldset>`+
       field('<span id="material-label">Malha</span>','<select name="material" required>'+materialOptions('Malha')+'</select>',true)+
-      field('Fornecedor','<select name="supplier" required><option value="">Selecione</option>'+options([...initialSuppliers,...real.suppliers].sort((a,b)=>a.localeCompare(b,'pt-BR')).map(name=>[name,name]))+'</select>',true)+
+      field('Fornecedor','<select name="supplier" required><option value="">Selecione</option>'+options(supplierNames.map(name=>[name,name]),invoiceSupplier)+'</select>',true)+
       field('Formato','<input id="material-format" value="Tubular" readonly>')+
       field('Largura (cm)','<input name="width" type="number" required min="0.1" max="1000" step="0.1" inputmode="decimal">')+
+      field('Cor','<input name="color" maxlength="60" required placeholder="Ex. PRETO">')+
+      field('Código da cor (opcional)','<input name="color-code" maxlength="40" placeholder="Ex. 019">')+
       field('Número de peças','<input name="piece-count" type="number" required min="1" max="'+maxEntryPieces+'" step="1" value="1" inputmode="numeric">')+
       date+'<div id="piece-measures" class="piece-measures wide"></div>'+note;
     showEntryMeasures();
@@ -401,7 +489,7 @@ function openForm(type){
     const available=availablePieces(real);
     if(!available.length){notify('Registre uma entrada antes de dar saída.');return;}
     $('#fields').innerHTML=
-      field('Buscar por material ou código','<input type="search" id="piece-search" placeholder="Ex. Pique ou código da peça">',true)+
+      field('Buscar por material, cor ou código','<input type="search" id="piece-search" placeholder="Ex. PIQUE, PRETO ou 019">',true)+
       field('Peça inteira em estoque','<select name="piece" required>'+pieceOptions(available)+'</select>',true)+
       '<div class="piece-preview wide" id="piece-preview" hidden></div>'+
       '<div class="scan-panel wide" id="scan-panel" hidden><video id="scan-video" playsinline muted hidden aria-label="Câmera para ler o QR Code"></video><p id="scan-status" role="status"></p><button type="button" class="secondary" id="stop-scan">Fechar câmera</button></div>'+
@@ -414,7 +502,7 @@ function openForm(type){
 function pieceOptions(pieces,selected=''){
   return options([['','Selecione a peça'],...pieces.map(piece=>{
     const product=real.products.find(p=>p.id===piece.product);
-    return [piece.pieceId,`${product.name} · ${fmt.format(piece.qty)} ${product.unit} · ${product.supplier} · ${pieceCode(piece.pieceId)}`];
+    return [piece.pieceId,`${product.name} · ${colorLabel(product)} · ${fmt.format(piece.qty)} ${product.unit} · ${product.supplier} · ${pieceCode(piece.pieceId)}`];
   })],selected);
 }
 function refreshPieceSearch(){
@@ -422,7 +510,7 @@ function refreshPieceSearch(){
   const select=$('#entry [name="piece"]');
   const available=availablePieces(real).filter(piece=>{
     const product=real.products.find(p=>p.id===piece.product);
-    return normalize(`${product.name} ${product.supplier} ${pieceCode(piece.pieceId)} ${piece.pieceId}`).includes(query);
+    return normalize(`${productSearch(product)} ${pieceCode(piece.pieceId)} ${piece.pieceId}`).includes(query);
   });
   select.innerHTML=pieceOptions(available,select.value);
   select.options[0].textContent=available.length?'Selecione a peça':'Nenhuma peça encontrada';
@@ -436,7 +524,7 @@ function showSelectedPiece(){
   $('#error').textContent='';
   if(!piece) return;
   const product=real.products.find(p=>p.id===piece.product);
-  preview.innerHTML=`<strong>${escape(product.name)} · ${fmt.format(piece.qty)} ${product.unit}</strong><span>${escape(product.supplier)} · ${fmt.format(product.width)} cm · ${product.format}</span><span>Peça ${escape(pieceCode(id))}</span>`;
+  preview.innerHTML=`<strong>${escape(product.name)} · ${fmt.format(piece.qty)} ${product.unit}</strong><span>${escape(colorLabel(product))}</span><span>${escape(product.supplier)} · ${fmt.format(product.width)} cm · ${product.format}</span><span>Peça ${escape(pieceCode(id))}</span>`;
 }
 const labelPrefix='rosa-peca:';
 function selectScannedPiece(raw){
@@ -533,7 +621,7 @@ function openPieceLabels(ids){
     const qr=window.qrcode(0,'M');
     qr.addData(labelPrefix+id);
     qr.make();
-    return `<article class="qr-label">${qr.createImgTag(4,16,'QR Code da peça')}<strong>${escape(product.name)} · ${fmt.format(piece.qty)} ${product.unit}</strong><span>Peça ${escape(pieceCode(id))}</span><span>${escape(product.supplier)} · ${fmt.format(product.width)} cm · ${product.format}</span></article>`;
+    return `<article class="qr-label">${qr.createImgTag(4,16,'QR Code da peça')}<strong>${escape(product.name)} · ${fmt.format(piece.qty)} ${product.unit}</strong><span>Peça ${escape(pieceCode(id))}</span><span>${escape(colorLabel(product))}</span><span>${escape(product.supplier)} · ${fmt.format(product.width)} cm · ${product.format}</span></article>`;
   }).filter(Boolean);
   if(!labels.length) return;
   $('#label-title').textContent=labels.length===1?'Etiqueta da peça':`Etiquetas das ${labels.length} peças`;
@@ -576,8 +664,15 @@ async function save(fields){
     let moves;
     if(formType==='entrada'){
       const material=materials.find(m=>m.name===fields.material);
-      const product={...material,format:formatFor(material.category),width:Number(fields.width),supplier:fields.supplier,unit:unitFor(material.category)};
+      const color=fields.color?.trim().toLocaleUpperCase('pt-BR');
+      if(!color){$('#error').textContent='Informe a cor da peça.';return;}
+      if(entryInvoice&&invoiceItemSaved(entryInvoice.key,entryInvoice.line)){
+        $('#error').textContent='Este item da nota já foi lançado. Volte à prévia da nota.';
+        return;
+      }
+      const product={...material,format:formatFor(material.category),width:Number(fields.width),supplier:fields.supplier,unit:unitFor(material.category),color,colorCode:(fields['color-code']??'').trim()};
       let id=next.products.find(p=>Object.keys(product).every(key=>p[key]===product[key]))?.id;
+      if(entryInvoice&&![...initialSuppliers,...next.suppliers].includes(fields.supplier)) next.suppliers.push(fields.supplier);
       if(!id){
         id=crypto.randomUUID();
         next.products.push({...product,id});
@@ -588,7 +683,7 @@ async function save(fields){
         return;
       }
       moves=entryPieceIds.slice(0,count).map((pieceId,index)=>({
-        id:pieceId,pieceId,product:id,qty:Number(fields['piece-qty-'+index]),entryBatch:formMoveId
+        id:pieceId,pieceId,product:id,qty:Number(fields['piece-qty-'+index]),entryBatch:formMoveId,...(entryInvoice?{invoice:entryInvoice}:{})
       }));
       if(moves.length!==count||moves.some(move=>!Number.isFinite(move.qty)||move.qty<0.001||move.qty>999999999)){
         $('#error').textContent='Informe o peso ou comprimento de todas as peças.';
@@ -644,6 +739,13 @@ document.addEventListener('click',event=>{
   if(button.dataset.page||button.dataset.link) navigate(button.dataset.page||button.dataset.link);
   if(button.id==='show-demo'){demo=true;render();}
   if(button.id==='exit-demo'){demo=false;render();}
+  if(button.id==='open-invoice'){$('#dialog').close();showInvoice();}
+  if(button.id==='close-invoice') $('#invoice-dialog').close();
+  if(button.dataset.invoiceLine&&currentInvoice){
+    const {items,...invoice}=currentInvoice;
+    const item=items.find(row=>row.line===button.dataset.invoiceLine);
+    if(item&&!busy){$('#invoice-dialog').close();openForm('entrada',{...invoice,...item});}
+  }
   if(button.id==='retry-sync') refreshStock();
   if(button.id==='import-stock') importStock();
   if(button.id==='export-stock') exportStock();
@@ -674,10 +776,16 @@ $('#content').addEventListener('change',event=>{
 $('#content').addEventListener('input',event=>{
   if(event.target.id!=='search') return;
   stockSearch=event.target.value;
-  const items=data().products.filter(p=>(!stockCategory||p.category===stockCategory)&&normalize([p.name,p.supplier,p.format].join(' ')).includes(normalize(stockSearch)));
+  const items=data().products.filter(p=>(!stockCategory||p.category===stockCategory)&&normalize(productSearch(p)).includes(normalize(stockSearch)));
   $('#stock-table').innerHTML=inventoryTable(items);
 });
-$('#dialog').addEventListener('close',stopScanner);
+$('#dialog').addEventListener('close',()=>{
+  stopScanner();
+  if(entryInvoice&&!$('#label-dialog').open) showInvoice();
+});
+$('#label-dialog').addEventListener('close',()=>{
+  if(entryInvoice) showInvoice();
+});
 window.addEventListener('pagehide',stopScanner);
 $('#entry').addEventListener('input',event=>{
   if(event.target.id==='piece-search') refreshPieceSearch();

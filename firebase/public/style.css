@@ -57,3 +57,7 @@ dialog{border:1px solid #405266;border-radius:15px;background:var(--card);color:
 #users-status{min-height:1.5em;color:var(--muted)}
 .users-list{list-style:none;margin:0;padding:0}
 .users-list li{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.invoice-file{display:grid;gap:6px}
+#invoice-dialog{width:min(760px,calc(100% - 24px))}
+#invoice-status,#invoice-preview p{color:var(--muted);font-size:.88rem}
+#invoice-preview td:nth-child(2){white-space:normal;min-width:140px}

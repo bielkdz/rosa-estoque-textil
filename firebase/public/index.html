@@ -52,6 +52,12 @@
 <p id="users-status" role="status"></p>
 <ul id="users-list" class="users-list"></ul>
 </dialog>
+<dialog id="invoice-dialog" aria-labelledby="invoice-title">
+<div class="dialog-head"><h2 id="invoice-title">Importar XML da NF-e</h2><button type="button" class="close secondary" id="close-invoice" aria-label="Fechar">×</button></div>
+<label class="invoice-file">Arquivo XML <input type="file" id="invoice-file" accept=".xml,text/xml,application/xml"></label>
+<p id="invoice-status" role="status"></p>
+<div id="invoice-preview"></div>
+</dialog>
 <div id="toast" role="status"></div>
 </body>
 </html>
