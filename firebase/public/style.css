@@ -54,3 +54,6 @@ dialog{border:1px solid #405266;border-radius:15px;background:var(--card);color:
 .login-panel label{display:grid;gap:5px;font-size:.9rem}
 .login-panel .error{margin:0}
 .firebase-locked #content,.firebase-locked header .actions,.firebase-locked #retry-sync,.firebase-locked nav{display:none}
+#users-status{min-height:1.5em;color:var(--muted)}
+.users-list{list-style:none;margin:0;padding:0}
+.users-list li{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}

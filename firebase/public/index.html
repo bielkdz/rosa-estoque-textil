@@ -28,7 +28,7 @@
 <div id="demo-banner" class="demo" hidden><span><strong>Modo demonstração</strong> · Dados fictícios</span><button class="secondary" id="exit-demo">Voltar ao estoque real</button></div>
 <div id="sync-bar" class="sync-bar">
 <span id="sync-status" role="status">Conectando ao estoque compartilhado…</span>
-<div class="actions"><button type="button" class="secondary" id="firebase-auth" hidden>Sair</button><button type="button" class="secondary" id="export-stock" hidden>Baixar cópia do estoque</button><button type="button" class="secondary" id="import-file-button" hidden>Importar arquivo</button><input type="file" id="import-file" accept=".json,application/json" hidden><button type="button" class="secondary" id="retry-sync" hidden>Atualizar</button><button type="button" class="secondary" id="import-stock" hidden>Importar dados deste navegador</button></div>
+<div class="actions"><button type="button" class="secondary" id="manage-users" hidden>Usuários</button><button type="button" class="secondary" id="firebase-auth" hidden>Sair</button><button type="button" class="secondary" id="export-stock" hidden>Baixar cópia do estoque</button><button type="button" class="secondary" id="import-file-button" hidden>Importar arquivo</button><input type="file" id="import-file" accept=".json,application/json" hidden><button type="button" class="secondary" id="retry-sync" hidden>Atualizar</button><button type="button" class="secondary" id="import-stock" hidden>Importar dados deste navegador</button></div>
 </div>
 <form id="firebase-login" class="panel login-panel" hidden>
 <h2>Acessar o estoque</h2>
@@ -42,6 +42,16 @@
 </div>
 <dialog id="dialog"><form id="entry"><div class="dialog-head"><h2 id="dialog-title"></h2><button type="button" class="close secondary" aria-label="Fechar" id="close">×</button></div><div id="fields" class="fields"></div><p class="error" id="error" role="alert"></p><div class="actions dialog-actions"><button type="button" id="cancel" class="secondary">Cancelar</button><button class="primary" id="save-movement">Salvar</button></div></form></dialog>
 <dialog id="label-dialog" aria-labelledby="label-title"><div class="dialog-head"><h2 id="label-title">Etiqueta da peça</h2><button type="button" class="close secondary" id="close-label" aria-label="Fechar">×</button></div><div id="piece-label"></div><button type="button" class="primary" id="print-label">Imprimir etiqueta</button></dialog>
+<dialog id="users-dialog" aria-labelledby="users-title">
+<div class="dialog-head"><h2 id="users-title">Usuários</h2><button type="button" class="close secondary" id="close-users" aria-label="Fechar">×</button></div>
+<form id="create-user" class="fields">
+<label>Nome de usuário<input name="username" required minlength="3" maxlength="32" pattern="[A-Za-z0-9_]+" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+<label>Senha inicial<input name="password" type="password" required minlength="8" maxlength="128" autocomplete="new-password"></label>
+<div class="actions wide"><button type="submit" class="primary">Adicionar usuário</button></div>
+</form>
+<p id="users-status" role="status"></p>
+<ul id="users-list" class="users-list"></ul>
+</dialog>
 <div id="toast" role="status"></div>
 </body>
 </html>

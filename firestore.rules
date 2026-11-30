@@ -1,0 +1,45 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function passwordLogin() {
+      return request.auth != null
+        && request.auth.token.firebase.sign_in_provider == 'password';
+    }
+    function admin() {
+      return passwordLogin()
+        && request.auth.uid == 'kR50JSsrrHQJQAvTBfbxrs7xM843';
+    }
+    function stockAccess() {
+      return admin() || (passwordLogin() &&
+        exists(/databases/$(database)/documents/usuariosEstoque/$(request.auth.uid)));
+    }
+
+    match /usuariosEstoque/{uid} {
+      allow get: if admin() || (passwordLogin() && request.auth.uid == uid);
+      allow list, delete: if admin();
+      allow create, update: if admin() && uid != request.auth.uid
+        && request.resource.data.keys().hasOnly(['username'])
+        && request.resource.data.username is string
+        && request.resource.data.username.matches('^[a-z0-9_]{3,32}$')
+        && request.resource.data.username != 'admin';
+    }
+
+    match /estoque/central {
+      allow get: if stockAccess();
+      allow create, update: if stockAccess()
+        && request.resource.data.keys().hasOnly(['count', 'revision'])
+        && request.resource.data.count is int
+        && request.resource.data.count >= 1
+        && request.resource.data.count <= 75
+        && request.resource.data.revision is string;
+
+      match /partes/{id} {
+        allow get, delete: if stockAccess();
+        allow create, update: if stockAccess()
+          && request.resource.data.keys().hasOnly(['text'])
+          && request.resource.data.text is string
+          && request.resource.data.text.size() <= 480000;
+      }
+    }
+  }
+}
