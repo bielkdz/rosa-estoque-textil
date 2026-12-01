@@ -729,6 +729,17 @@ $('#invoice-file').addEventListener('change',async event=>{
     if(reading===invoiceRead) $('#invoice-status').textContent=error.message||'Não foi possível ler o XML.';
   }
 });
+function entryColorCatalogRow(fields){
+  if(fields['save-color']!=='yes') return null;
+  const code=(fields['color-code']??'').trim();
+  if(!code) throw new Error('Informe o código da cor para salvá-la na tabela do fornecedor.');
+  const color=fields.color.trim().toLocaleUpperCase('pt-BR');
+  const existing=catalogRows(fields.supplier,fields.material).find(row=>row.code&&normalize(row.code)===normalize(code));
+  if(existing&&normalize(existing.color)!==normalize(color)){
+    throw new Error(`O código ${code} já está associado a ${existing.color}, e você informou ${color}. Confira os dados ou atualize a associação em Fornecedores → Tabela de cores.`);
+  }
+  return existing?null:{supplier:fields.supplier,material:fields.material,code,color};
+}
 function showEntryStep(step, focus=false){
   const form=$('#entry');
   const first=step===1;
@@ -810,6 +821,7 @@ function openForm(type, invoiceLine=null){
       '<p id="catalog-match" role="status"></p><div id="catalog-suggestions" class="actions"></div></div>'+
       field('Cor','<input name="color" maxlength="60" required placeholder="Ex. PRETO">')+
       field('Código da cor (opcional)','<input name="color-code" maxlength="40" placeholder="Ex. 019">')+
+      '<label class="entry-save-color wide"><input type="checkbox" name="save-color" value="yes"><span>Salvar cor e código na tabela do fornecedor</span></label>'+
       '</section><section id="entry-pieces-step" class="fields wide" hidden><div class="piece-preview entry-review wide"><strong id="entry-review-material"></strong><span id="entry-review-details"></span></div>'+
       field('Número de peças','<input name="piece-count" type="number" required min="1" max="'+maxEntryPieces+'" step="1" value="1" inputmode="numeric">')+
       date+'<div id="piece-measures" class="piece-measures wide"></div>'+note+'</section>';
@@ -1048,6 +1060,14 @@ async function save(fields){
         $('#error').textContent='Este item da nota já foi lançado. Volte à prévia da nota.';
         return;
       }
+      let colorRow;
+      try{colorRow=entryColorCatalogRow(fields);}
+      catch(error){
+        showEntryStep(1,true);
+        $('#error').textContent=error.message;
+        return;
+      }
+      if(colorRow) next.colorCatalog.push(colorRow);
       const product={...material,format:formatFor(material.category),width:Number(fields.width),supplier:fields.supplier,unit:unitFor(material.category),color,colorCode:(fields['color-code']??'').trim()};
       let id=next.products.find(p=>Object.keys(product).every(key=>p[key]===product[key]))?.id;
       if(entryInvoice&&![...initialSuppliers,...next.suppliers].includes(fields.supplier)) next.suppliers.push(fields.supplier);
@@ -1243,7 +1263,13 @@ $('#entry').addEventListener('submit',async event=>{
       if(validEntryStep('#entry-material-step')){
         const color=form.elements.color;
         if(!color.value.trim()){ $('#error').textContent='Informe a cor da peça.'; color.focus(); return; }
-        showEntryStep(2,true);
+        try{
+          entryColorCatalogRow(Object.fromEntries(new FormData(form)));
+          showEntryStep(2,true);
+        }catch(error){
+          $('#error').textContent=error.message;
+          form.elements['color-code'].focus();
+        }
       }
       return;
     }

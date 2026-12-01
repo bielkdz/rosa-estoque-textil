@@ -216,3 +216,5 @@ body:not(.stock-admin) #reset-stock{display:none}
 .material-specs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:10px;margin:12px 0;font-size:.86rem}
 .material-specs dd{margin:2px 0 0;color:var(--fg);font-weight:650}
 #fiosul-material-specs a{color:#ffc0dd;font-size:.85rem}
+.fields label.entry-save-color{display:flex;align-items:center;gap:9px;min-height:42px;cursor:pointer}
+.fields .entry-save-color input{width:18px;height:18px;min-height:0;flex:0 0 auto;accent-color:var(--pink)}
