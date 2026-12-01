@@ -210,7 +210,8 @@ function checkBackup(source){
     new Set(source.moves.map(move=>move?.id)).size===source.moves.length&&
     source.moves.every(move=>move&&typeof move.id==='string'&&
       (move.pieceId===undefined||typeof move.pieceId==='string')&&ids.has(move.product)&&
-      ['entrada','saida'].includes(move.type)&&
+      ['entrada','saida','ajuste'].includes(move.type)&&
+      (move.type!=='ajuste'||Boolean(move.pieceId))&&
       typeof move.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(move.date)&&
       Number.isFinite(move.qty)&&move.qty>0&&typeof move.note==='string');
 }
@@ -226,6 +227,83 @@ $('#import-file').addEventListener('change',async event=>{
     await importStock(readStock(JSON.stringify(source)));
   }catch{updateSync('Arquivo inválido. Selecione uma cópia do Rosa Estoque Têxtil.');}
 });
+let resetTag;
+let resetting=false;
+const resetDialog=$('#reset-dialog');
+const resetInput=$('#reset-confirmation');
+const resetSubmit=$('#confirm-reset');
+
+function prepareReset(pieces){
+  resetTag=stockTag;
+  $('#reset-count').textContent=pieces.length
+    ? `Esta ação zera o saldo atual de ${fmt.format(pieces.length)} ${pieces.length===1?'peça':'peças'}.`
+    : 'O estoque já está zerado.';
+  resetInput.value='';
+  resetInput.disabled=!pieces.length;
+  resetSubmit.disabled=true;
+}
+async function openReset(){
+  if(!connected||busy||!firebaseStorage) return;
+  const storage=await firebaseStorage;
+  if(busy||!storage.canResetStock()||resetDialog.open) return;
+  prepareReset(availablePieces(real));
+  $('#reset-status').textContent='';
+  resetDialog.showModal();
+}
+function closeReset(){
+  if(!resetting) resetDialog.close();
+}
+$('#cancel-reset').addEventListener('click',closeReset);
+$('#close-reset').addEventListener('click',closeReset);
+resetDialog.addEventListener('cancel',event=>{if(resetting) event.preventDefault();});
+resetInput.addEventListener('input',()=>{
+  resetSubmit.disabled=resetting||resetInput.value.trim()!=='ZERAR';
+});
+$('#reset-stock-form').addEventListener('submit',async event=>{
+  event.preventDefault();
+  if(busy||resetInput.disabled||resetInput.value.trim()!=='ZERAR') return;
+  resetting=true;
+  busy=true;
+  resetSubmit.disabled=true;
+  resetSubmit.textContent='Zerando…';
+  const status=$('#reset-status');
+  status.textContent='';
+  try{
+    const storage=await firebaseStorage;
+    if(!storage?.canResetStock()) throw new Error('Entre como admin para zerar o estoque.');
+    await fetchStock();
+    const pieces=availablePieces(real);
+    if(stockTag!==resetTag||!pieces.length){
+      prepareReset(pieces);
+      status.textContent=pieces.length?'O estoque mudou. Confira o novo saldo e confirme novamente.':'';
+      render();
+      return;
+    }
+    const date=localDate();
+    const moves=pieces.map(piece=>({
+      id:crypto.randomUUID(),type:'ajuste',pieceId:piece.pieceId,product:piece.product,qty:piece.qty,date,
+      note:'Zeragem de estoque pelo admin.'
+    }));
+    if(!await writeStock({...real,moves:[...real.moves,...moves]})){
+      prepareReset(availablePieces(real));
+      status.textContent='O estoque mudou. Confira o saldo antes de tentar novamente.';
+      render();
+      return;
+    }
+    resetDialog.close();
+    render();
+    updateSync('Estoque zerado. O histórico foi preservado.');
+    notify('Estoque zerado.');
+  }catch(error){
+    status.textContent=error.message||'Não foi possível zerar o estoque.';
+  }finally{
+    resetting=false;
+    busy=false;
+    resetSubmit.textContent='Zerar estoque';
+    resetSubmit.disabled=resetInput.disabled||resetInput.value.trim()!=='ZERAR';
+  }
+});
+
 function localDate(date=new Date()){
   return new Date(date.getTime()-date.getTimezoneOffset()*60000).toISOString().slice(0,10);
 }
@@ -273,7 +351,7 @@ const rounded=(value)=>Math.round(value*1000)/1000;
 const day=(date)=>date.split('-').reverse().join('/');
 const options=(items,selected='')=>items.map(([value,label])=>`<option value="${escape(value)}" ${value===selected?'selected':''}>${escape(label)}</option>`).join('');
 function availablePieces(records){
-  const withdrawn=new Set(records.moves.filter(m=>m.type==='saida'&&m.pieceId).map(m=>m.pieceId));
+  const withdrawn=new Set(records.moves.filter(m=>(m.type==='saida'||m.type==='ajuste')&&m.pieceId).map(m=>m.pieceId));
   const current=records.moves.filter(m=>m.type==='entrada'&&m.pieceId&&!withdrawn.has(m.pieceId));
   const legacy=records.moves.filter(m=>!m.pieceId).sort((a,b)=>a.date.localeCompare(b.date)||Number(a.type==='saida')-Number(b.type==='saida'));
   const queues=new Map();
@@ -300,7 +378,7 @@ function availablePieces(records){
 const sortMoves=(moves)=>[...moves].reverse().sort((a,b)=>b.date.localeCompare(a.date));
 const normalize=(value)=>value.toLocaleLowerCase('pt-BR').normalize('NFD').replace(/[\u0300-\u036f]/g,'');
 const empty=(message)=>`<div class="empty"><i>${icon('box')}</i>${message}</div>`;
-const tag=(type)=>`<span class="tag ${type}">${type==='entrada'?'Entrada':'Saída'}</span>`;
+const tag=(type)=>`<span class="tag ${type}">${{entrada:'Entrada',saida:'Saída',ajuste:'Ajuste'}[type]}</span>`;
 function panel(title,body,extra='',symbol=''){
   return `<section class="panel"><div class="panel-head"><h2>${symbol?icon(symbol):''}${title}</h2>${extra}</div>${body}</section>`;
 }
@@ -343,7 +421,7 @@ function dashboard(){
   const asc=[...totals].sort((a,b)=>a[1]-b[1]||a[0].localeCompare(b[0],'pt-BR'));
   const max=desc[0]?.[1]||0;
   const legacyNotice=moves.some(m=>!m.pieceId)?'<p class="legacy-note">Lançamentos antigos por peso ou comprimento aparecem no histórico. Os totais de movimentação e os rankings contam os lançamentos por peça.</p>':'';
-  return `<div class="toolbar"><div class="filters"><label>Período <select id="period">${options([['7','Últimos 7 dias'],['30','Últimos 30 dias'],['90','Últimos 90 dias'],['all','Todo o histórico']],period)}</select></label></div>${demo?'':'<button class="secondary" id="show-demo">Ver demonstração</button>'}</div>
+  return `<div class="toolbar"><div class="filters"><label>Período <select id="period">${options([['7','Últimos 7 dias'],['30','Últimos 30 dias'],['90','Últimos 90 dias'],['all','Todo o histórico']],period)}</select></label></div>${demo?'':`<button class="secondary" id="reset-stock" ${!connected||!pieces.length?'disabled':''}>Resetar dados</button>`}</div>
   <div class="cards">
   ${metric('Peças em estoque',fmt.format(pieces.length),'Total disponível','box','pink')}
   ${metric('Peças recebidas',fmt.format(count('entrada')),'No período selecionado','in','green')}
@@ -368,7 +446,7 @@ function inventoryTable(items){
 }
 function history(){
   const moves=sortMoves(data().moves.filter(m=>!moveType||m.type===moveType));
-  return `<div class="toolbar"><label>Tipo <select id="move-type">${options([['','Todas as movimentações'],['entrada','Entradas'],['saida','Saídas']],moveType)}</select></label></div>${panel('Histórico',movementTable(moves),'','clock')}`;
+  return `<div class="toolbar"><label>Tipo <select id="move-type">${options([['','Todas as movimentações'],['entrada','Entradas'],['saida','Saídas'],['ajuste','Ajustes']],moveType)}</select></label></div>${panel('Histórico',movementTable(moves),'','clock')}`;
 }
 function colorCatalogKey(row){
   return JSON.stringify([row.supplier,row.material,row.code].map(normalize));
@@ -940,7 +1018,7 @@ document.addEventListener('click',event=>{
   const button=event.target.closest('button');
   if(!button) return;
   if(button.dataset.page||button.dataset.link) navigate(button.dataset.page||button.dataset.link);
-  if(button.id==='show-demo'){demo=true;render();}
+  if(button.id==='reset-stock') openReset();
   if(button.id==='exit-demo'){demo=false;render();}
   if(button.id==='open-invoice'){$('#dialog').close();showInvoice();}
   if(button.id==='close-invoice') $('#invoice-dialog').close();

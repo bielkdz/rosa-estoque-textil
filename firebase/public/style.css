@@ -199,3 +199,11 @@ dialog{border:1px solid #405266;border-radius:15px;background:var(--card);color:
 }
 .users-sync{display:flex;align-items:center;justify-content:flex-start;flex-wrap:wrap;gap:8px 12px;margin:14px 0}
 .users-sync #users-status{margin:0;font-size:.85rem}
+body:not(.stock-admin) #reset-stock{display:none}
+#reset-stock{border-color:#80515b;color:#ffb7c6}
+#reset-dialog p{font-size:.92rem;color:var(--muted)}
+#reset-dialog label{display:grid;gap:8px;font-size:.92rem}
+#reset-dialog .error{color:#ff9aab}
+.danger{min-height:42px;border-radius:9px;padding:9px 13px;border:1px solid #ffb0bd;color:#36101b;background:#ff9bb0;font-size:.86rem;font-weight:800}
+.danger:hover{background:#ffb8c7}
+.tag.ajuste{background:#382f3e;color:#f0c8e8}

@@ -74,6 +74,17 @@
 <p id="invoice-status" role="status"></p>
 <div id="invoice-preview"></div>
 </dialog>
+<dialog id="reset-dialog" aria-labelledby="reset-title">
+<form id="reset-stock-form">
+<div class="dialog-head"><h2 id="reset-title">Zerar estoque</h2><button class="close secondary" type="button" id="close-reset" aria-label="Fechar">×</button></div>
+<p id="reset-count"></p>
+<p>O histórico, as notas, os fornecedores, as tabelas de cores e os usuários serão preservados.</p>
+<label>Digite <strong>ZERAR</strong> para confirmar.
+<input id="reset-confirmation" type="text" autocomplete="off" spellcheck="false" required></label>
+<p id="reset-status" role="status" class="error"></p>
+<div class="actions dialog-actions"><button class="secondary" type="button" id="cancel-reset">Cancelar</button><button class="danger" type="submit" id="confirm-reset" disabled>Zerar estoque</button></div>
+</form>
+</dialog>
 <div id="toast" role="status"></div>
 </body>
 </html>

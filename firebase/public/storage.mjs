@@ -55,7 +55,8 @@ onAuthStateChanged(auth, async user => {
   loginForm.hidden = passwordSession;
   loginStatus.hidden = true;
   authButton.hidden = !passwordSession;
-  manageButton.hidden = !passwordSession || user.uid !== adminUid;
+  manageButton.hidden = !canResetStock();
+  document.body.classList.toggle('stock-admin',canResetStock());
   if (manageButton.hidden && usersDialog.open) usersDialog.close();
   document.body.classList.toggle('firebase-locked', !passwordSession);
   if (user && !passwordSession) {
@@ -214,6 +215,10 @@ usersForm.addEventListener('submit', async event => {
     submit.disabled = false;
   }
 });
+
+export function canResetStock() {
+  return passwordSession && auth.currentUser?.uid === adminUid;
+}
 
 export async function request({method = 'GET', headers = {}, body} = {}) {
   await auth.authStateReady();
