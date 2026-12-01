@@ -280,6 +280,7 @@ body:not(.stock-admin) #reset-stock{display:none}
 }
 
 .access-entry{
+  position:relative;isolation:isolate;overflow:hidden;
   display:grid;grid-template-rows:minmax(72px,1fr) auto minmax(72px,1fr);
   grid-template-columns:minmax(0,1fr);place-items:center;
 }
@@ -323,9 +324,10 @@ body:not(.stock-admin) #reset-stock{display:none}
 }
 @media(prefers-reduced-motion:reduce){.access-ripple{display:none}}
 
-.access-identity::after{
-  content:'';position:absolute;z-index:-1;top:5%;right:-10%;
-  width:min(80%,510px);aspect-ratio:1;pointer-events:none;
+.access-entry::before{
+  content:'';position:absolute;z-index:-1;top:49%;right:0;
+  width:clamp(340px,80%,740px);aspect-ratio:1;pointer-events:none;
+  transform:translate(50%,-50%);
   background:url('arte/simbolo-rosa.webp') center/contain no-repeat;opacity:.085;
 }
 .access-brand .access-mark,.brand .logo{
@@ -333,6 +335,6 @@ body:not(.stock-admin) #reset-stock{display:none}
 }
 .access-mark img,.brand .logo img{display:block;object-fit:contain}
 @media(max-width:700px){
-  .access-identity::after{top:-50%;right:3%;width:clamp(145px,41vw,205px);opacity:.10}
+  .access-entry::before{top:165px;width:clamp(280px,82vw,480px);opacity:.06}
   .access-mark img{width:23px;height:23px}
 }
