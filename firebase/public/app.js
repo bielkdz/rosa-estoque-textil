@@ -499,17 +499,18 @@ const fiosulCatalogs={
   }
 };
 const fiosulSupplier='Fio sul (texmalha)';
-const fourKPvColors=[
+const fourKColors=[
   {code:'',color:'BRANCO',hex:'#e6e4df'},
   {code:'15-4305',color:'CINZA',hex:'#a3a6a5'},
   {code:'19-3952',color:'ROYAL',hex:'#182f6c'},
   {code:'15-1307',color:'PEPPER',hex:'#b6a082'},
-  {code:'',color:'MESCLA',hex:'#777975'}
-].map(row=>({...row,material:'Pv',supplier:'Quatrok',approximate:true}));
+  {code:'',color:'MESCLA',hex:'#777975'},
+  {code:'19-4215',color:'ESTANHO',hex:'#4e5158',material:'Helanca'}
+].map(row=>({material:'Pv',...row,supplier:'Quatrok',approximate:true}));
 function allCatalogRows(records){
   const base=Object.entries(fiosulCatalogs).flatMap(([material,catalog])=>
     catalog.colors.map(row=>({...row,material,supplier:fiosulSupplier})));
-  const combined=new Map([...base,...fourKPvColors].map(row=>[colorCatalogKey(row),row]));
+  const combined=new Map([...base,...fourKColors].map(row=>[colorCatalogKey(row),row]));
   for(const row of records.colorCatalog??[]){
     const key=colorCatalogKey(row);
     const original=combined.get(key);
@@ -529,7 +530,7 @@ function colorSwatch(row,large=false){
 }
 function productSwatch(product){
   const supplier=supplierLabel(product.supplier);
-  const rows=supplier==='4K'&&product.name==='Pv'?fourKPvColors:
+  const rows=supplier==='4K'?fourKColors.filter(row=>row.material===product.name):
     supplier===supplierLabel(fiosulSupplier)?fiosulCatalogs[product.name]?.colors:[];
   const match=rows?.find(row=>row.code
     ? normalize(row.code)===normalize(product.colorCode||'')
