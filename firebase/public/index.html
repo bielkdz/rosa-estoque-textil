@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#0c1117">
 <title>Rosa | Estoque Têxtil</title>
+<link rel="manifest" href="manifest.webmanifest">
+<script defer src="install-app.js"></script>
 <link rel="stylesheet" href="style.css">
 <script defer src="vendor/jsQR.js"></script>
 <script defer src="vendor/qrcode.js"></script>
@@ -100,5 +102,12 @@
 </form>
 </dialog>
 <div id="toast" role="status"></div>
+<details class="app-install" id="app-install" hidden>
+  <summary aria-label="Opções de instalação" title="Opções de instalação">↓</summary>
+  <div class="app-install-panel">
+    <button type="button" id="install-app-button">Instalar app</button>
+    <p id="install-app-help" role="status" hidden></p>
+  </div>
+</details>
 </body>
 </html>

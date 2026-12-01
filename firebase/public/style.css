@@ -338,3 +338,48 @@ body:not(.stock-admin) #reset-stock{display:none}
   .access-entry::before{top:165px;width:clamp(280px,82vw,480px);opacity:.06}
   .access-mark img{width:23px;height:23px}
 }
+
+.app-install {
+  position: fixed;
+  z-index: 10;
+  right: 0;
+  bottom: max(20px, env(safe-area-inset-bottom));
+}
+.app-install summary {
+  display: grid;
+  place-items: center;
+  margin-left: auto;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 12px 0 0 12px;
+  background: var(--card);
+  color: var(--pink);
+  font-size: 1.3rem;
+  cursor: pointer;
+  list-style: none;
+}
+.app-install summary::-webkit-details-marker { display: none }
+.app-install summary:focus-visible { outline: 2px solid var(--pink); outline-offset: -3px }
+.app-install-panel {
+  position: absolute;
+  right: 52px;
+  bottom: 0;
+  width: min(255px, calc(100vw - 66px));
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: 0 8px 24px #0005;
+}
+.app-install-panel button {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 8px;
+  color: #20101a;
+  background: var(--pink);
+  font-weight: 700;
+}
+.app-install-panel p { margin: 10px 0 0; font-size: .85rem; color: var(--muted) }
