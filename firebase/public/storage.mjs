@@ -40,6 +40,7 @@ const manageButton = document.getElementById('manage-users');
 const usersDialog = document.getElementById('users-dialog');
 const usersForm = document.getElementById('create-user');
 const usersStatus = document.getElementById('users-status');
+const usersSync = document.getElementById('sync-users');
 const usersList = document.getElementById('users-list');
 let managing = false;
 
@@ -138,21 +139,35 @@ async function loadMembers() {
     return row;
   }));
 }
-manageButton.addEventListener('click', async () => {
+async function refreshMembers() {
   if (managing || !passwordSession || auth.currentUser?.uid !== adminUid) return;
   managing = true;
-  usersForm.hidden = true;
-  usersList.replaceChildren();
-  usersStatus.textContent = 'Carregando usuários…';
-  usersDialog.showModal();
+  usersSync.disabled = true;
+  usersSync.textContent = 'Sincronizando…';
+  usersStatus.textContent = 'Consultando a lista de usuários…';
   try {
     await loadMembers();
     usersForm.hidden = false;
-    usersStatus.textContent = '';
-  } catch {
-    usersStatus.textContent = 'Não foi possível acessar a lista. Confira se as regras de usuários foram publicadas.';
-  } finally { managing = false; }
+    const time = new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+    usersStatus.textContent = `Usuários atualizados às ${time}.`;
+  } catch (error) {
+    usersStatus.textContent = error.code === 'permission-denied'
+      ? 'Não foi possível acessar a lista. Confira as regras de usuários.'
+      : 'Não foi possível sincronizar os usuários. Tente novamente.';
+  } finally {
+    managing = false;
+    usersSync.disabled = false;
+    usersSync.textContent = 'Sincronizar';
+  }
+}
+manageButton.addEventListener('click', () => {
+  if (managing || !passwordSession || auth.currentUser?.uid !== adminUid) return;
+  usersForm.hidden = true;
+  usersList.replaceChildren();
+  usersDialog.showModal();
+  refreshMembers();
 });
+usersSync.addEventListener('click', refreshMembers);
 document.getElementById('close-users').addEventListener('click', () => usersDialog.close());
 usersForm.addEventListener('submit', async event => {
   event.preventDefault();

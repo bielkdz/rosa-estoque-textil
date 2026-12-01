@@ -43,6 +43,7 @@ let legacyReadError=false;
 try{legacyStock=readStock(localStorage.getItem(key));}
 catch{legacyReadError=true;}
 let stockTag=null;
+let stockUpdatedAt=null;
 let connected=false;
 let busy=false;
 
@@ -62,6 +63,7 @@ async function fetchStock(){
   if(!response.ok) throw new Error((await response.json().catch(()=>null))?.error||'Não foi possível carregar o estoque compartilhado.');
   real=readStock(await response.text());
   stockTag=response.headers.get('ETag');
+  stockUpdatedAt=new Date();
   connected=true;
 }
 
@@ -95,17 +97,26 @@ function pendingImport(source=legacyStock){
 }
 
 function updateSync(message){
-  $('#sync-status').textContent=message??(connected?'Estoque compartilhado conectado':'Estoque compartilhado indisponível.');
-  $('#retry-sync').hidden=connected;
+  const time=stockUpdatedAt?.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+  $('#sync-status').textContent=message??(connected&&time?`Estoque atualizado às ${time}`:'Estoque compartilhado indisponível.');
   $('#export-stock').hidden=!connected;
   $('#import-file-button').hidden=!connected;
   $('#import-stock').hidden=!connected||!pendingImport();
   $('#import-stock').disabled=busy;
 }
 
-async function refreshStock(){
-  if(busy||$('#dialog').open||$('#label-dialog').open) return;
+async function refreshStock(manual=false){
+  if(busy||$('#dialog').open||$('#label-dialog').open){
+    if(manual===true) notify('Aguarde a operação atual para sincronizar.');
+    return;
+  }
   busy=true;
+  const sync=$('#sync-stock');
+  sync.disabled=true;
+  if(manual===true){
+    sync.textContent='Sincronizando…';
+    $('#sync-status').textContent='Consultando o estoque compartilhado…';
+  }
   const previous=stockTag;
   const wasConnected=connected;
   try{
@@ -124,10 +135,12 @@ async function refreshStock(){
     }
   }catch(error){
     connected=false;
-    updateSync(error.message);
+    updateSync(manual===true?`A sincronização não foi concluída. ${error.message}`:error.message);
     if(wasConnected) render();
   }finally{
     busy=false;
+    sync.disabled=false;
+    sync.textContent='Sincronizar';
     $('#import-stock').disabled=false;
   }
 }
@@ -962,7 +975,7 @@ document.addEventListener('click',event=>{
     $('#entry [name="piece"]').value=button.dataset.selectPiece;
     showSelectedPiece(true);
   }
-  if(button.id==='retry-sync') refreshStock();
+  if(button.id==='sync-stock') refreshStock(true);
   if(button.id==='import-stock') importStock();
   if(button.id==='export-stock') exportStock();
   if(button.id==='import-file-button') $('#import-file').click();

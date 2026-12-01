@@ -197,3 +197,5 @@ dialog{border:1px solid #405266;border-radius:15px;background:var(--card);color:
   .dashboard-content .card{min-height:124px}
   .dashboard-content .metric-top{gap:5px}
 }
+.users-sync{display:flex;align-items:center;justify-content:flex-start;flex-wrap:wrap;gap:8px 12px;margin:14px 0}
+.users-sync #users-status{margin:0;font-size:.85rem}

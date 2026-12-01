@@ -50,7 +50,7 @@
 <div id="demo-banner" class="demo" hidden><span><strong>Modo demonstração</strong> · Dados fictícios</span><button class="secondary" id="exit-demo">Voltar ao estoque real</button></div>
 <div id="sync-bar" class="sync-bar">
 <span id="sync-status" role="status">Conectando ao estoque compartilhado…</span>
-<div class="actions"><button type="button" class="secondary" id="manage-users" hidden>Usuários</button><button type="button" class="secondary" id="firebase-auth" hidden>Sair</button><button type="button" class="secondary" id="export-stock" hidden>Baixar cópia do estoque</button><button type="button" class="secondary" id="import-file-button" hidden>Importar arquivo</button><input type="file" id="import-file" accept=".json,application/json" hidden><button type="button" class="secondary" id="retry-sync" hidden>Atualizar</button><button type="button" class="secondary" id="import-stock" hidden>Importar dados deste navegador</button></div>
+<div class="actions"><button type="button" class="secondary" id="manage-users" hidden>Usuários</button><button type="button" class="secondary" id="firebase-auth" hidden>Sair</button><button type="button" class="secondary" id="export-stock" hidden>Baixar cópia do estoque</button><button type="button" class="secondary" id="import-file-button" hidden>Importar arquivo</button><input type="file" id="import-file" accept=".json,application/json" hidden><button type="button" class="secondary" id="sync-stock">Sincronizar</button><button type="button" class="secondary" id="import-stock" hidden>Importar dados deste navegador</button></div>
 </div>
 
 <div id="content"></div>
@@ -65,7 +65,7 @@
 <label>Senha inicial<input name="password" type="password" required minlength="8" maxlength="128" autocomplete="new-password"></label>
 <div class="actions wide"><button type="submit" class="primary">Adicionar usuário</button></div>
 </form>
-<p id="users-status" role="status"></p>
+<div class="users-sync"><button type="button" class="secondary" id="sync-users">Sincronizar</button><p id="users-status" role="status"></p></div>
 <ul id="users-list" class="users-list"></ul>
 </dialog>
 <dialog id="invoice-dialog" aria-labelledby="invoice-title">
