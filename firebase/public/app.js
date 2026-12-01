@@ -624,6 +624,7 @@ function render(){
   $('#demo-banner').hidden=!demo;
   $('#new-in').disabled=demo||!connected;
   $('#new-out').disabled=demo||!connected;
+  $('#consult-stock').hidden=page!=='painel';
   document.querySelectorAll('[data-page]').forEach(button=>button.setAttribute('aria-current',button.dataset.page===page?'page':'false'));
   $('#content').innerHTML={painel:dashboard,estoque:inventory,movimentos:history,fornecedores:suppliers}[page]();
 }
@@ -1175,7 +1176,14 @@ document.addEventListener('click',event=>{
   if(button.id==='import-stock') importStock();
   if(button.id==='export-stock') exportStock();
   if(button.id==='import-file-button') $('#import-file').click();
-  if(button.id==='new-in') openForm('entrada');
+  if(button.id==='new-in') $('#entry-choice').showModal();
+  if(button.id==='close-entry-choice') $('#entry-choice').close();
+  if(button.id==='choose-invoice'||button.id==='choose-manual'){
+    $('#entry-choice').close();
+    if(demo||!connected) return;
+    if(button.id==='choose-invoice') showInvoice();
+    else openForm('entrada');
+  }
   if(button.id==='new-out') openForm('saida');
   if(button.id==='start-scan') startScanner();
   if(button.id==='stop-scan'){
