@@ -207,3 +207,9 @@ body:not(.stock-admin) #reset-stock{display:none}
 .danger{min-height:42px;border-radius:9px;padding:9px 13px;border:1px solid #ffb0bd;color:#36101b;background:#ff9bb0;font-size:.86rem;font-weight:800}
 .danger:hover{background:#ffb8c7}
 .tag.ajuste{background:#382f3e;color:#f0c8e8}
+.color-option{display:inline-flex;align-items:center;gap:8px}
+.color-swatch{display:inline-block;width:20px;height:20px;flex:0 0 auto;border:1px solid #ffffff5b;border-radius:5px;background:var(--swatch,#202733);object-fit:cover}
+.color-swatch-large{width:42px;height:42px;border-radius:8px}
+#catalog-match small{display:block;font-size:.75rem;font-weight:500;color:var(--muted)}
+.catalog-source{margin:0 16px 12px;color:var(--muted);font-size:.82rem}
+.catalog-source a{color:#ffc0dd}
