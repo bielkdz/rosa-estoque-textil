@@ -481,8 +481,24 @@ function parseInvoice(xml){
 function invoiceItemSaved(key,line){
   return real.moves.some(move=>move.invoice?.key===key&&move.invoice.line===line);
 }
-function invoiceItemSummary(item){
-  return `<div class="piece-preview wide"><strong>NF-e ${escape(item.number)} · item ${escape(item.line)}</strong><span>${escape(item.description)} · ${fmt.format(item.quantity)} ${escape(item.unit)}</span><span>Confira a quantidade recebida e informe a medida de cada peça.</span></div>`;
+function previousInvoiceProduct(item){
+  if(!item?.code||!/^\d{44}$/.test(item.key)) return;
+  // The issuer document occupies positions 7–20 of the NF-e access key.
+  const issuer=item.key.slice(6,20);
+  const products=new Map(real.products.map(product=>[product.id,product]));
+  const candidates=sortMoves(real.moves.filter(move=>move.type==='entrada'&&move.invoice?.code===item.code&&
+    move.invoice.key!==item.key&&move.invoice.key?.slice(6,20)===issuer)).map(move=>({
+      product:products.get(move.product),
+      sameDescription:normalize(move.invoice.description||'')===normalize(item.description||'')
+    })).filter(({product})=>product?.color&&materials.some(material=>material.name===product.name));
+  const matching=candidates.filter(candidate=>candidate.sameDescription);
+  const relevant=matching.length?matching:candidates;
+  if(!matching.length&&new Set(relevant.map(({product})=>
+    JSON.stringify([product.name,normalize(product.color),normalize(product.colorCode||'')]))).size>1) return;
+  return relevant[0]?.product;
+}
+function invoiceItemSummary(item,suggestion){
+  return `<div class="piece-preview wide"><strong>NF-e ${escape(item.number)} · item ${escape(item.line)}</strong><span>${escape(item.description)} · ${fmt.format(item.quantity)} ${escape(item.unit)}</span><span>${suggestion?'Dados sugeridos a partir de uma entrada anterior deste código. Confira antes de salvar.':'Confira a quantidade recebida e informe a medida de cada peça.'}</span></div>`;
 }
 function showInvoice(){
   if(!connected||demo) return;
@@ -577,13 +593,15 @@ function openForm(type, invoiceLine=null){
       '<small class="wide" id="catalog-help">Cole um par CÓDIGO;COR por linha. Você também pode colar duas colunas de uma planilha, com o código primeiro. Um código já cadastrado nesta tabela terá a cor atualizada.</small>';
   }else if(type==='entrada'){
     const supplierNames=[...initialSuppliers,...real.suppliers];
-    const invoiceSupplier=entryInvoice&&(supplierNames.find(name=>normalize(name)===normalize(entryInvoice.supplier))||entryInvoice.supplier);
+    const suggestion=previousInvoiceProduct(entryInvoice);
+    const invoiceSupplier=entryInvoice&&(suggestion?.supplier||
+      supplierNames.find(name=>normalize(name)===normalize(entryInvoice.supplier))||entryInvoice.supplier);
     if(invoiceSupplier&&!supplierNames.includes(invoiceSupplier)) supplierNames.push(invoiceSupplier);
     supplierNames.sort((a,b)=>a.localeCompare(b,'pt-BR'));
     $('#fields').innerHTML=
       '<div class="entry-steps wide"><span id="entry-step-one" tabindex="-1"><b aria-hidden="true">1</b> Material e cor</span><span id="entry-step-two" tabindex="-1"><b aria-hidden="true">2</b> Peças e conferência</span></div>'+
       '<section id="entry-material-step" class="fields wide">'+
-      (entryInvoice?invoiceItemSummary(entryInvoice):'<div class="entry-invoice-action wide"><button type="button" id="open-invoice" class="secondary">Importar XML da NF-e</button></div>')+
+      (entryInvoice?invoiceItemSummary(entryInvoice,suggestion):'<div class="entry-invoice-action wide"><button type="button" id="open-invoice" class="secondary">Importar XML da NF-e</button></div>')+
       `<fieldset class="material-tabs wide"><legend>Tipo de material</legend>
         <div class="material-tab-options">
           <label><input type="radio" name="material-type" value="Malha" checked><span>Malhas</span></label>
@@ -602,6 +620,17 @@ function openForm(type, invoiceLine=null){
       '</section><section id="entry-pieces-step" class="fields wide" hidden><div class="piece-preview entry-review wide"><strong id="entry-review-material"></strong><span id="entry-review-details"></span></div>'+
       field('Número de peças','<input name="piece-count" type="number" required min="1" max="'+maxEntryPieces+'" step="1" value="1" inputmode="numeric">')+
       date+'<div id="piece-measures" class="piece-measures wide"></div>'+note+'</section>';
+    if(suggestion){
+      const form=$('#entry');
+      const tab=suggestion.category==='Malha'?'Malha':'Tecido';
+      const selectedTab=form.querySelector(`[name="material-type"][value="${tab}"]`);
+      selectedTab.checked=true;
+      selectedTab.dispatchEvent(new Event('change',{bubbles:true}));
+      form.elements.material.value=suggestion.name;
+      form.elements.width.value=suggestion.width;
+      form.elements.color.value=suggestion.color;
+      form.elements['color-code'].value=suggestion.colorCode||'';
+    }
     showEntryMeasures();
     refreshEntryCatalog();
     showEntryStep(1);
