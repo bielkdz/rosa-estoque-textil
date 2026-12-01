@@ -134,3 +134,66 @@ dialog{border:1px solid #405266;border-radius:15px;background:var(--card);color:
 .withdrawal-details summary span{margin-left:8px;color:var(--muted)}
 .withdrawal-details .fields{margin-top:10px}
 @media(max-width:450px){.withdrawal input{font-size:16px}.withdrawal .dialog-actions button{flex:1}}
+
+/* Restrict translucent surfaces to the overview and sign-in. */
+.layout{
+  background:
+    radial-gradient(ellipse at 78% -12%,#492238 0%,transparent 44%),
+    radial-gradient(ellipse at 36% 12%,#183044 0%,transparent 40%),
+    var(--bg);
+}
+.layout>aside{background:#101720f5;border-color:#334353}
+.layout>main>header{
+  padding:clamp(15px,2.8vw,27px);
+  margin-bottom:16px;
+  background:linear-gradient(130deg,#243241ed 5%,#211c2bf0 100%);
+  border:1px solid #526276;
+  border-top-color:#796179;
+  border-radius:20px;
+  box-shadow:0 14px 35px #070b115e,inset 0 1px 0 #ffffff12;
+}
+.dashboard-content .card{
+  min-height:134px;
+  padding:clamp(12px,2vw,20px);
+  border-color:#465466;
+  border-top-color:var(--tone);
+  border-radius:16px;
+  background:linear-gradient(140deg,#273444ef,#171d2cf5);
+  box-shadow:0 12px 26px #070b114f,inset 0 1px 0 #ffffff12;
+}
+.dashboard-content .metric-top{color:#d5deea}
+.dashboard-content .value{font-size:clamp(1.62rem,3.4vw,2.5rem);line-height:1.13;font-variant-numeric:tabular-nums}
+.dashboard-content .rank-grid .panel{
+  background:linear-gradient(150deg,#233143f2,#161e2bf7);
+  border-color:#425163;
+  box-shadow:inset 0 1px 0 #ffffff0d,0 12px 24px #070b1140;
+}
+.dashboard-content .bar span{border-radius:inherit}
+.access-card{
+  background:linear-gradient(150deg,#333043ef,#171e2af5 72%);
+  border-color:#59455a;
+  border-top-color:#a57693;
+  box-shadow:0 24px 75px #03060bab,inset 0 1px 0 #ffffff15;
+}
+@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  .layout>main>header,.access-card{
+    -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
+  }
+  .layout>main>header{background:linear-gradient(130deg,#293545c9,#241b2bcf)}
+  .access-card{background:linear-gradient(150deg,#333043ce,#171e2ade 72%)}
+}
+.table-color{
+  display:inline-block;padding:3px 7px;border-radius:6px;
+  background:#283343;color:#e8edf6;font-weight:700;
+}
+#content tbody tr:nth-child(even){background:#ffffff03}
+@media(max-width:730px){
+  .layout>main>header{gap:13px}
+  .layout>main>header .actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
+  .layout>main>header .actions button{min-height:44px}
+}
+@media(max-width:390px){
+  .layout>main>header .actions button{padding-inline:7px;font-size:.8rem}
+  .dashboard-content .card{min-height:124px}
+  .dashboard-content .metric-top{gap:5px}
+}

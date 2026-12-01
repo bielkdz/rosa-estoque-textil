@@ -304,7 +304,7 @@ function movementTable(items){
   if(!items.length) return empty('Nenhuma movimentação registrada.');
   return table(['Data','Tipo','Material','Cor','Formato','Fornecedor','Peça','Peso ou comprimento','Observação'],items.map(m=>{
     const p=data().products.find(p=>p.id===m.product);
-    return `<tr><td>${day(m.date)}</td><td>${tag(m.type)}</td><td><strong>${escape(p.name)}</strong></td><td>${escape(colorLabel(p))}</td><td>${p.format} · ${fmt.format(p.width)} cm</td><td>${escape(p.supplier)}</td><td>${m.pieceId?escape(pieceCode(m.pieceId)):'—'}${!demo&&m.type==='entrada'?` <button type="button" class="secondary label-action" data-label="${escape(m.pieceId||m.id)}">Etiqueta</button>`:''}</td><td>${fmt.format(m.qty)} ${p.unit}</td><td>${escape([m.invoice?'NF-e '+m.invoice.number+' · item '+m.invoice.line:'',m.note].filter(Boolean).join(' · ')||'—')}</td></tr>`;
+    return `<tr><td>${day(m.date)}</td><td>${tag(m.type)}</td><td><strong>${escape(p.name)}</strong></td><td><span class="table-color">${escape(colorLabel(p))}</span></td><td>${p.format} · ${fmt.format(p.width)} cm</td><td>${escape(p.supplier)}</td><td>${m.pieceId?escape(pieceCode(m.pieceId)):'—'}${!demo&&m.type==='entrada'?` <button type="button" class="secondary label-action" data-label="${escape(m.pieceId||m.id)}">Etiqueta</button>`:''}</td><td>${fmt.format(m.qty)} ${p.unit}</td><td>${escape([m.invoice?'NF-e '+m.invoice.number+' · item '+m.invoice.line:'',m.note].filter(Boolean).join(' · ')||'—')}</td></tr>`;
   }));
 }
 function metric(label,value,caption,symbol,tone){
@@ -350,7 +350,7 @@ function inventoryTable(items){
   return panel('Saldo por material',items.length?table(['Material','Cor','Categoria','Formato','Largura','Fornecedor','Peças disponíveis','Peso ou comprimento'],items.map(p=>{
     const available=pieces.filter(piece=>piece.product===p.id);
     const total=available.reduce((sum,piece)=>sum+piece.qty,0);
-    return `<tr><td><strong>${escape(p.name)}</strong></td><td>${escape(colorLabel(p))}</td><td><span class="tag">${p.category}</span></td><td>${p.format}</td><td>${fmt.format(p.width)} cm</td><td>${escape(p.supplier)}</td><td><strong>${fmt.format(available.length)}</strong></td><td>${fmt.format(total)} ${p.unit}</td></tr>`;
+    return `<tr><td><strong>${escape(p.name)}</strong></td><td><span class="table-color">${escape(colorLabel(p))}</span></td><td><span class="tag">${p.category}</span></td><td>${p.format}</td><td>${fmt.format(p.width)} cm</td><td>${escape(p.supplier)}</td><td><strong>${fmt.format(available.length)}</strong></td><td>${fmt.format(total)} ${p.unit}</td></tr>`;
   })):empty('Nenhum material com essa combinação. Registre uma entrada para adicionar estoque.'));
 }
 function history(){
@@ -429,6 +429,7 @@ function suppliers(){
 }
 function render(){
   const [crumb,title,subtitle]=titles[page];
+  $('#content').classList.toggle('dashboard-content',page==='painel');
   $('#crumb').textContent=crumb;
   $('#heading').textContent=title;
   $('#subtitle').textContent=subtitle;
