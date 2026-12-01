@@ -218,3 +218,41 @@ body:not(.stock-admin) #reset-stock{display:none}
 #fiosul-material-specs a{color:#ffc0dd;font-size:.85rem}
 .fields label.entry-save-color{display:flex;align-items:center;gap:9px;min-height:42px;cursor:pointer}
 .fields .entry-save-color input{width:18px;height:18px;min-height:0;flex:0 0 auto;accent-color:var(--pink)}
+
+.firebase-locked .access-screen{
+  grid-template-columns:minmax(0,1.24fr) minmax(350px,1fr);
+  gap:clamp(18px,3vw,44px);
+  align-items:center;justify-items:center;
+  padding:clamp(14px,2.2vw,30px);
+  background:radial-gradient(ellipse at 83% 0%,#351a30 0%,transparent 55%),#0b1016;
+}
+.access-illustration{
+  align-self:stretch;width:100%;min-height:460px;
+  border-radius:22px;border:1px solid #4d3c4f;
+  background:#191823 url('arte/estoque-textil.webp') center 53%/cover no-repeat;
+}
+.access-screen .access-card{
+  width:min(100%,457px);padding:clamp(24px,4vw,45px);
+  border-color:#5c455d;border-top-color:#a26b90;
+  background:linear-gradient(150deg,#23202eec,#131923f7 72%);
+}
+.access-screen .access-brand{margin-bottom:28px}
+.access-screen .access-card h1{margin-bottom:26px;font-size:clamp(1.68rem,3vw,2.25rem)}
+.access-screen .login-panel{gap:17px}
+.access-screen #login-submit{margin-top:8px}
+@media(max-width:700px){
+  .firebase-locked .access-screen{
+    grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr;
+    align-items:start;justify-items:stretch;gap:0;padding:0;
+  }
+  .access-illustration{
+    min-height:0;height:clamp(138px,24vh,220px);
+    border-width:0 0 1px;border-radius:0;background-position:center 54%;
+  }
+  .access-screen .access-card{position:relative;justify-self:center;width:min(calc(100% - 32px),457px);margin:-26px 0 24px}
+  .access-screen .access-brand{margin-bottom:20px}
+}
+@media(max-width:700px) and (max-height:580px){
+  .access-illustration{height:105px}
+  .access-screen .access-card{padding:21px}
+}
