@@ -76,10 +76,12 @@
 </dialog>
 <dialog id="reset-dialog" aria-labelledby="reset-title">
 <form id="reset-stock-form">
-<div class="dialog-head"><h2 id="reset-title">Zerar estoque</h2><button class="close secondary" type="button" id="close-reset" aria-label="Fechar">×</button></div>
+<div class="dialog-head"><h2 id="reset-title">Resetar dados</h2><button class="close secondary" type="button" id="close-reset" aria-label="Fechar">×</button></div>
+<label>O que você quer fazer?
+<select id="reset-mode"><option value="balance">Zerar só o saldo</option><option value="cleanup">Limpar dados de teste</option></select></label>
 <p id="reset-count"></p>
-<p>O histórico, as notas, os fornecedores, as tabelas de cores e os usuários serão preservados.</p>
-<label>Digite <strong>ZERAR</strong> para confirmar.
+<p id="reset-description"></p>
+<label>Digite <strong id="reset-word">ZERAR</strong> para confirmar.
 <input id="reset-confirmation" type="text" autocomplete="off" spellcheck="false" required></label>
 <p id="reset-status" role="status" class="error"></p>
 <div class="actions dialog-actions"><button class="secondary" type="button" id="cancel-reset">Cancelar</button><button class="danger" type="submit" id="confirm-reset" disabled>Zerar estoque</button></div>

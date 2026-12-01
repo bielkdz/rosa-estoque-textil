@@ -232,21 +232,35 @@ let resetting=false;
 const resetDialog=$('#reset-dialog');
 const resetInput=$('#reset-confirmation');
 const resetSubmit=$('#confirm-reset');
+const resetMode=$('#reset-mode');
+const resetWord=()=>resetMode.value==='cleanup'?'LIMPAR':'ZERAR';
+const resetLabel=()=>resetMode.value==='cleanup'?'Limpar dados de teste':'Zerar estoque';
+const hasResetData=records=>Boolean(records.products.length||records.moves.length||records.suppliers.length||records.colorCatalog.length);
 
 function prepareReset(pieces){
   resetTag=stockTag;
-  $('#reset-count').textContent=pieces.length
-    ? `Esta ação zera o saldo atual de ${fmt.format(pieces.length)} ${pieces.length===1?'peça':'peças'}.`
-    : 'O estoque já está zerado.';
+  const cleanup=resetMode.value==='cleanup';
+  $('#reset-count').textContent=cleanup
+    ? `${fmt.format(real.products.length)} variações e ${fmt.format(real.moves.length)} registros de movimentação.`
+    : pieces.length
+      ? `Esta ação zera o saldo atual de ${fmt.format(pieces.length)} ${pieces.length===1?'peça':'peças'}.`
+      : 'O estoque já está zerado.';
+  $('#reset-description').textContent=cleanup
+    ? 'Apaga as peças cadastradas, o histórico, os vínculos com NF-e, os fornecedores adicionados e as tabelas de cores cadastradas. Mantém as listas originais e os usuários.'
+    : 'Mantém o histórico, as notas, os fornecedores, as tabelas de cores e os usuários.';
+  $('#reset-word').textContent=resetWord();
+  resetSubmit.textContent=resetLabel();
   resetInput.value='';
-  resetInput.disabled=!pieces.length;
+  resetInput.disabled=cleanup?!hasResetData(real):!pieces.length;
   resetSubmit.disabled=true;
 }
 async function openReset(){
   if(!connected||busy||!firebaseStorage) return;
   const storage=await firebaseStorage;
   if(busy||!storage.canResetStock()||resetDialog.open) return;
-  prepareReset(availablePieces(real));
+  const pieces=availablePieces(real);
+  resetMode.value=pieces.length?'balance':'cleanup';
+  prepareReset(pieces);
   $('#reset-status').textContent='';
   resetDialog.showModal();
 }
@@ -256,51 +270,65 @@ function closeReset(){
 $('#cancel-reset').addEventListener('click',closeReset);
 $('#close-reset').addEventListener('click',closeReset);
 resetDialog.addEventListener('cancel',event=>{if(resetting) event.preventDefault();});
+resetMode.addEventListener('change',()=>{
+  prepareReset(availablePieces(real));
+  $('#reset-status').textContent='';
+});
 resetInput.addEventListener('input',()=>{
-  resetSubmit.disabled=resetting||resetInput.value.trim()!=='ZERAR';
+  resetSubmit.disabled=resetting||resetInput.value.trim()!==resetWord();
 });
 $('#reset-stock-form').addEventListener('submit',async event=>{
   event.preventDefault();
-  if(busy||resetInput.disabled||resetInput.value.trim()!=='ZERAR') return;
+  if(busy||resetInput.disabled||resetInput.value.trim()!==resetWord()) return;
+  const cleanup=resetMode.value==='cleanup';
   resetting=true;
   busy=true;
+  resetMode.disabled=true;
   resetSubmit.disabled=true;
-  resetSubmit.textContent='Zerando…';
+  resetSubmit.textContent=cleanup?'Limpando…':'Zerando…';
   const status=$('#reset-status');
   status.textContent='';
   try{
     const storage=await firebaseStorage;
-    if(!storage?.canResetStock()) throw new Error('Entre como admin para zerar o estoque.');
+    if(!storage?.canResetStock()) throw new Error('Entre como admin para resetar os dados.');
     await fetchStock();
     const pieces=availablePieces(real);
-    if(stockTag!==resetTag||!pieces.length){
+    if(stockTag!==resetTag||(cleanup?!hasResetData(real):!pieces.length)){
       prepareReset(pieces);
-      status.textContent=pieces.length?'O estoque mudou. Confira o novo saldo e confirme novamente.':'';
+      status.textContent='O estoque mudou. Confira os dados antes de confirmar novamente.';
       render();
       return;
     }
     const date=localDate();
-    const moves=pieces.map(piece=>({
+    const next=cleanup?fresh():{...real,moves:[...real.moves,...pieces.map(piece=>({
       id:crypto.randomUUID(),type:'ajuste',pieceId:piece.pieceId,product:piece.product,qty:piece.qty,date,
       note:'Zeragem de estoque pelo admin.'
-    }));
-    if(!await writeStock({...real,moves:[...real.moves,...moves]})){
+    }))]};
+    if(!await writeStock(next)){
       prepareReset(availablePieces(real));
-      status.textContent='O estoque mudou. Confira o saldo antes de tentar novamente.';
+      status.textContent='O estoque mudou. Confira os dados antes de confirmar novamente.';
       render();
       return;
     }
+    if(cleanup){
+      currentInvoice=null;
+      entryInvoice=null;
+      stockSearch='';
+      stockCategory='';
+      moveType='';
+    }
     resetDialog.close();
     render();
-    updateSync('Estoque zerado. O histórico foi preservado.');
-    notify('Estoque zerado.');
+    updateSync(cleanup?'Dados de teste limpos. As listas originais foram mantidas.':'Estoque zerado. O histórico foi preservado.');
+    notify(cleanup?'Dados de teste limpos.':'Estoque zerado.');
   }catch(error){
-    status.textContent=error.message||'Não foi possível zerar o estoque.';
+    status.textContent=error.message||'Não foi possível resetar os dados.';
   }finally{
     resetting=false;
     busy=false;
-    resetSubmit.textContent='Zerar estoque';
-    resetSubmit.disabled=resetInput.disabled||resetInput.value.trim()!=='ZERAR';
+    resetMode.disabled=false;
+    resetSubmit.textContent=resetLabel();
+    resetSubmit.disabled=resetInput.disabled||resetInput.value.trim()!==resetWord();
   }
 });
 
@@ -421,7 +449,7 @@ function dashboard(){
   const asc=[...totals].sort((a,b)=>a[1]-b[1]||a[0].localeCompare(b[0],'pt-BR'));
   const max=desc[0]?.[1]||0;
   const legacyNotice=moves.some(m=>!m.pieceId)?'<p class="legacy-note">Lançamentos antigos por peso ou comprimento aparecem no histórico. Os totais de movimentação e os rankings contam os lançamentos por peça.</p>':'';
-  return `<div class="toolbar"><div class="filters"><label>Período <select id="period">${options([['7','Últimos 7 dias'],['30','Últimos 30 dias'],['90','Últimos 90 dias'],['all','Todo o histórico']],period)}</select></label></div>${demo?'':`<button class="secondary" id="reset-stock" ${!connected||!pieces.length?'disabled':''}>Resetar dados</button>`}</div>
+  return `<div class="toolbar"><div class="filters"><label>Período <select id="period">${options([['7','Últimos 7 dias'],['30','Últimos 30 dias'],['90','Últimos 90 dias'],['all','Todo o histórico']],period)}</select></label></div>${demo?'':`<button class="secondary" id="reset-stock" ${!connected||!hasResetData(real)?'disabled':''}>Resetar dados</button>`}</div>
   <div class="cards">
   ${metric('Peças em estoque',fmt.format(pieces.length),'Total disponível','box','pink')}
   ${metric('Peças recebidas',fmt.format(count('entrada')),'No período selecionado','in','green')}
