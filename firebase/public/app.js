@@ -522,6 +522,33 @@ $('#invoice-file').addEventListener('change',async event=>{
     if(reading===invoiceRead) $('#invoice-status').textContent=error.message||'Não foi possível ler o XML.';
   }
 });
+function showEntryStep(step, focus=false){
+  const form=$('#entry');
+  const first=step===1;
+  form.dataset.entryStep=String(step);
+  $('#entry-material-step').hidden=!first;
+  $('#entry-pieces-step').hidden=first;
+  $('#entry-step-one').setAttribute('aria-current',first?'step':'false');
+  $('#entry-step-two').setAttribute('aria-current',first?'false':'step');
+  $('#cancel').textContent=first?'Cancelar':'Voltar';
+  $('#save-movement').textContent=first?'Continuar':'Salvar entrada';
+  $('#error').textContent='';
+  if(!first){
+    const {material,supplier,color,width}=form.elements;
+    const colorCode=form.elements['color-code'].value.trim();
+    $('#entry-review-material').textContent=[material.value.toLocaleUpperCase('pt-BR'),color.value.trim(),colorCode].filter(Boolean).join(' · ');
+    $('#entry-review-details').textContent=`${supplier.value} · ${fmt.format(Number(width.value))} cm · ${$('#material-format').textContent}`;
+  }
+  if(focus){
+    $('#dialog').scrollTop=0;
+    $(first?'#entry-step-one':'#entry-step-two').focus({preventScroll:true});
+  }
+}
+function validEntryStep(section){
+  const invalid=[...$(section).querySelectorAll('input,select,textarea')].find(input=>input.willValidate&&!input.validity.valid);
+  if(invalid){invalid.reportValidity();return false;}
+  return true;
+}
 function openForm(type, invoiceLine=null){
   if(!connected||demo) return;
   if(busy){notify('Aguarde a atualização do estoque.');return;}
@@ -531,6 +558,9 @@ function openForm(type, invoiceLine=null){
   formType=type;
   entryInvoice=invoiceLine;
   $('#dialog').classList.toggle('withdrawal',type==='saida');
+  $('#dialog').classList.toggle('entry-dialog',type==='entrada');
+  $('#entry').noValidate=type==='entrada';
+  $('#cancel').textContent='Cancelar';
   $('#save-movement').textContent=type==='saida'?'Confirmar saída':'Salvar';
   $('#error').textContent='';
   $('#dialog-title').textContent={entrada:'Registrar entrada',saida:'Registrar saída',supplier:'Novo fornecedor',colors:'Adicionar cores à tabela'}[type];
@@ -551,7 +581,9 @@ function openForm(type, invoiceLine=null){
     if(invoiceSupplier&&!supplierNames.includes(invoiceSupplier)) supplierNames.push(invoiceSupplier);
     supplierNames.sort((a,b)=>a.localeCompare(b,'pt-BR'));
     $('#fields').innerHTML=
-      (entryInvoice?invoiceItemSummary(entryInvoice):'<div class="wide"><button type="button" id="open-invoice" class="secondary">Importar XML da NF-e</button></div>')+
+      '<div class="entry-steps wide"><span id="entry-step-one" tabindex="-1"><b aria-hidden="true">1</b> Material e cor</span><span id="entry-step-two" tabindex="-1"><b aria-hidden="true">2</b> Peças e conferência</span></div>'+
+      '<section id="entry-material-step" class="fields wide">'+
+      (entryInvoice?invoiceItemSummary(entryInvoice):'<div class="entry-invoice-action wide"><button type="button" id="open-invoice" class="secondary">Importar XML da NF-e</button></div>')+
       `<fieldset class="material-tabs wide"><legend>Tipo de material</legend>
         <div class="material-tab-options">
           <label><input type="radio" name="material-type" value="Malha" checked><span>Malhas</span></label>
@@ -560,17 +592,19 @@ function openForm(type, invoiceLine=null){
       </fieldset>`+
       field('<span id="material-label">Malha</span>','<select name="material" required>'+materialOptions('Malha')+'</select>',true)+
       field('Fornecedor','<select name="supplier" required><option value="">Selecione</option>'+options(supplierNames.map(name=>[name,name]),invoiceSupplier)+'</select>',true)+
-      field('Formato','<input id="material-format" value="Tubular" readonly>')+
       field('Largura (cm)','<input name="width" type="number" required min="0.1" max="1000" step="0.1" inputmode="decimal">')+
+      '<div class="entry-format"><span>Formato automático</span><strong id="material-format">Tubular</strong></div>'+
       '<div id="entry-color-catalog" class="piece-preview wide" hidden><strong>Tabela de cores do fornecedor</strong>'+
       field('Cor ou código','<input type="search" id="catalog-search" placeholder="Ex. PRETO ou 019" autocomplete="off">')+
       '<p id="catalog-match" role="status"></p><div id="catalog-suggestions" class="actions"></div></div>'+
       field('Cor','<input name="color" maxlength="60" required placeholder="Ex. PRETO">')+
       field('Código da cor (opcional)','<input name="color-code" maxlength="40" placeholder="Ex. 019">')+
+      '</section><section id="entry-pieces-step" class="fields wide" hidden><div class="piece-preview entry-review wide"><strong id="entry-review-material"></strong><span id="entry-review-details"></span></div>'+
       field('Número de peças','<input name="piece-count" type="number" required min="1" max="'+maxEntryPieces+'" step="1" value="1" inputmode="numeric">')+
-      date+'<div id="piece-measures" class="piece-measures wide"></div>'+note;
+      date+'<div id="piece-measures" class="piece-measures wide"></div>'+note+'</section>';
     showEntryMeasures();
     refreshEntryCatalog();
+    showEntryStep(1);
   }else{
     const available=availablePieces(real);
     if(!available.length){notify('Registre uma entrada antes de dar saída.');return;}
@@ -879,7 +913,11 @@ document.addEventListener('click',event=>{
   if(button.id==='print-label') window.print();
   if(button.id==='add-supplier') openForm('supplier');
   if(button.id==='add-colors') openForm('colors');
-  if(button.id==='close'||button.id==='cancel') $('#dialog').close();
+  if(button.id==='close') $('#dialog').close();
+  if(button.id==='cancel'){
+    if(formType==='entrada'&&$('#entry').dataset.entryStep==='2') showEntryStep(1,true);
+    else $('#dialog').close();
+  }
 });
 $('#content').addEventListener('change',event=>{
   const {id,value}=event.target;
@@ -904,6 +942,9 @@ $('#label-dialog').addEventListener('close',()=>{
   if(entryInvoice) showInvoice();
 });
 window.addEventListener('pagehide',stopScanner);
+$('#entry').addEventListener('keydown',event=>{
+  if(event.key==='Enter'&&event.target.id==='catalog-search') event.preventDefault();
+});
 $('#entry').addEventListener('input',event=>{
   if(event.target.id==='piece-search') refreshPieceSearch();
   if(event.target.id==='catalog-search') refreshEntryCatalog();
@@ -922,7 +963,7 @@ $('#entry').addEventListener('change',event=>{
   if(name==='material-type'){
     select.innerHTML=materialOptions(value);
     $('#material-label').textContent=value;
-    $('#material-format').value=formatFor(value);
+    $('#material-format').textContent=formatFor(value);
   }else if(name!=='material'){
     return;
   }
@@ -936,6 +977,19 @@ $('#dialog').addEventListener('cancel',event=>{
 $('#entry').addEventListener('submit',async event=>{
   event.preventDefault();
   if(saving) return;
+  if(formType==='entrada'){
+    const form=event.target;
+    const first=form.dataset.entryStep==='1';
+    if(first){
+      if(validEntryStep('#entry-material-step')){
+        const color=form.elements.color;
+        if(!color.value.trim()){ $('#error').textContent='Informe a cor da peça.'; color.focus(); return; }
+        showEntryStep(2,true);
+      }
+      return;
+    }
+    if(!validEntryStep('#entry-pieces-step')) return;
+  }
   const fields=Object.fromEntries(new FormData(event.target));
   const controls=[...event.target.elements].filter(control=>!control.disabled);
   saving=true;
