@@ -503,6 +503,7 @@ const fourKPvColors=[
   {code:'',color:'BRANCO',hex:'#e6e4df'},
   {code:'15-4305',color:'CINZA',hex:'#a3a6a5'},
   {code:'19-3952',color:'ROYAL',hex:'#182f6c'},
+  {code:'15-1307',color:'PEPPER',hex:'#b6a082'},
   {code:'',color:'MESCLA',hex:'#777975'}
 ].map(row=>({...row,material:'Pv',supplier:'Quatrok',approximate:true}));
 function allCatalogRows(records){
