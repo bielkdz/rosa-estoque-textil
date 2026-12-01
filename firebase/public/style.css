@@ -322,3 +322,17 @@ body:not(.stock-admin) #reset-stock{display:none}
   .access-ripple{grid-area:2/1;width:min(84%,310px);max-height:140px}
 }
 @media(prefers-reduced-motion:reduce){.access-ripple{display:none}}
+
+.access-identity::after{
+  content:'';position:absolute;z-index:-1;top:5%;right:-10%;
+  width:min(80%,510px);aspect-ratio:1;pointer-events:none;
+  background:url('arte/simbolo-rosa.webp') center/contain no-repeat;opacity:.085;
+}
+.access-brand .access-mark,.brand .logo{
+  background:#301e2e;border:1px solid #78445f;
+}
+.access-mark img,.brand .logo img{display:block;object-fit:contain}
+@media(max-width:700px){
+  .access-identity::after{top:-50%;right:3%;width:clamp(145px,41vw,205px);opacity:.10}
+  .access-mark img{width:23px;height:23px}
+}
