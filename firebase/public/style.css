@@ -213,3 +213,6 @@ body:not(.stock-admin) #reset-stock{display:none}
 #catalog-match small{display:block;font-size:.75rem;font-weight:500;color:var(--muted)}
 .catalog-source{margin:0 16px 12px;color:var(--muted);font-size:.82rem}
 .catalog-source a{color:#ffc0dd}
+.material-specs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:10px;margin:12px 0;font-size:.86rem}
+.material-specs dd{margin:2px 0 0;color:var(--fg);font-weight:650}
+#piquet-pv-specs a{color:#ffc0dd;font-size:.85rem}

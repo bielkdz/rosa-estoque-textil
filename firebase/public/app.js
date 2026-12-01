@@ -17,7 +17,7 @@ const icons = {
 function icon(name){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+icons[name]+'</svg>';}
 function hydrateIcons(){document.querySelectorAll('[data-icon]').forEach(el=>{el.innerHTML=icon(el.dataset.icon);});}
 const groups = {
-  Malha:['Pique','Pv','Pp','Drayfit','Caharel','Aero dray','Base Fit','3D','Helanquinha','Arroz','Helanca'],
+  Malha:['Pique','Piquet PV','Piquete Pix','Piquet Algodão','Pv','Pp','Drayfit','Caharel','Aero dray','Base Fit','3D','Helanquinha','Arroz','Helanca'],
   Tactel:['Tecido Tactel'],
   Tecido:['Oxford','Oxford orange','Gabardine','Tricoline','Crepe','Mucelime','Camisaria','Ergonix','Brim leve 100 algodão','Brim pesado algodão','Brim leve 100 poliéster','Brim 100 poliéster']
 };
@@ -27,6 +27,7 @@ const supplierGroups = {
   'Tecidos e fábricas':['Cedro','Litoral','Ab têxtil','Focus','Tecidos total','Estação dos tecidos','Doptex','Geraldo']
 };
 const materials=Object.entries(groups).flatMap(([category,names])=>names.map(name=>({name,category})));
+const materialLabel=(name)=>name==='Pique'?'Piquete':name;
 const initialSuppliers=Object.values(supplierGroups).flat();
 const formatFor=(category)=>category==='Malha'?'Tubular':'Plano';
 function readStock(stored){
@@ -417,13 +418,13 @@ function colorLabel(product){
   return product.color ? [product.color, product.colorCode].filter(Boolean).join(' · ') : 'Cor não informada';
 }
 function productSearch(product){
-  return [product.name,product.supplier,product.format,product.color,product.colorCode].join(' ');
+  return [product.name,materialLabel(product.name),product.supplier,product.format,product.color,product.colorCode].join(' ');
 }
 function movementTable(items){
   if(!items.length) return empty('Nenhuma movimentação registrada.');
   return table(['Data','Tipo','Material','Cor','Formato','Fornecedor','Peça','Peso ou comprimento','Observação'],items.map(m=>{
     const p=data().products.find(p=>p.id===m.product);
-    return `<tr><td>${day(m.date)}</td><td>${tag(m.type)}</td><td><strong>${escape(p.name)}</strong></td><td><span class="table-color color-option">${productSwatch(p)}${escape(colorLabel(p))}</span></td><td>${p.format} · ${fmt.format(p.width)} cm</td><td>${escape(p.supplier)}</td><td>${m.pieceId?escape(pieceCode(m.pieceId)):'—'}${!demo&&m.type==='entrada'?` <button type="button" class="secondary label-action" data-label="${escape(m.pieceId||m.id)}">Etiqueta</button>`:''}</td><td>${fmt.format(m.qty)} ${p.unit}</td><td>${escape([m.invoice?'NF-e '+m.invoice.number+' · item '+m.invoice.line:'',m.note].filter(Boolean).join(' · ')||'—')}</td></tr>`;
+    return `<tr><td>${day(m.date)}</td><td>${tag(m.type)}</td><td><strong>${escape(materialLabel(p.name))}</strong></td><td><span class="table-color color-option">${productSwatch(p)}${escape(colorLabel(p))}</span></td><td>${p.format} · ${fmt.format(p.width)} cm</td><td>${escape(p.supplier)}</td><td>${m.pieceId?escape(pieceCode(m.pieceId)):'—'}${!demo&&m.type==='entrada'?` <button type="button" class="secondary label-action" data-label="${escape(m.pieceId||m.id)}">Etiqueta</button>`:''}</td><td>${fmt.format(m.qty)} ${p.unit}</td><td>${escape([m.invoice?'NF-e '+m.invoice.number+' · item '+m.invoice.line:'',m.note].filter(Boolean).join(' · ')||'—')}</td></tr>`;
   }));
 }
 function metric(label,value,caption,symbol,tone){
@@ -469,7 +470,7 @@ function inventoryTable(items){
   return panel('Saldo por material',items.length?table(['Material','Cor','Categoria','Formato','Largura','Fornecedor','Peças disponíveis','Peso ou comprimento'],items.map(p=>{
     const available=pieces.filter(piece=>piece.product===p.id);
     const total=available.reduce((sum,piece)=>sum+piece.qty,0);
-    return `<tr><td><strong>${escape(p.name)}</strong></td><td><span class="table-color color-option">${productSwatch(p)}${escape(colorLabel(p))}</span></td><td><span class="tag">${p.category}</span></td><td>${p.format}</td><td>${fmt.format(p.width)} cm</td><td>${escape(p.supplier)}</td><td><strong>${fmt.format(available.length)}</strong></td><td>${fmt.format(total)} ${p.unit}</td></tr>`;
+    return `<tr><td><strong>${escape(materialLabel(p.name))}</strong></td><td><span class="table-color color-option">${productSwatch(p)}${escape(colorLabel(p))}</span></td><td><span class="tag">${p.category}</span></td><td>${p.format}</td><td>${fmt.format(p.width)} cm</td><td>${escape(p.supplier)}</td><td><strong>${fmt.format(available.length)}</strong></td><td>${fmt.format(total)} ${p.unit}</td></tr>`;
   })):empty('Nenhum material com essa combinação. Registre uma entrada para adicionar estoque.'));
 }
 function history(){
@@ -480,8 +481,16 @@ function colorCatalogKey(row){
   return JSON.stringify([row.supplier,row.material,row.code].map(normalize));
 }
 const fiosulPvSource='https://fiosulmalhas.com.br/site/produto/malha-pv-antipilling/';
+const fiosulPiquetSource='https://fiosulmalhas.com.br/site/produto/088/';
+function fiosulCatalog(material){
+  if(material==='Pv') return window.fiosulPvColors??[];
+  if(material==='Piquet PV') return window.fiosulPiquetPvColors??[];
+  return [];
+}
 function allCatalogRows(records){
-  const base=(window.fiosulPvColors??[]).map(row=>({supplier:'Fio sul (texmalha)',material:'Pv',...row}));
+  const base=[...fiosulCatalog('Pv').map(row=>({...row,material:'Pv'})),
+    ...fiosulCatalog('Piquet PV').map(row=>({...row,material:'Piquet PV'}))]
+    .map(row=>({...row,supplier:'Fio sul (texmalha)'}));
   const combined=new Map(base.map(row=>[colorCatalogKey(row),row]));
   for(const row of records.colorCatalog??[]){
     const key=colorCatalogKey(row);
@@ -496,22 +505,22 @@ function catalogRows(supplier,material){
 }
 function colorSwatch(row,large=false){
   const className=large?'color-swatch color-swatch-large':'color-swatch';
-  if(row?.image&&/^\/catalogo\/fiosul-pv\/[0-9]{4}\.webp$/.test(row.image)) return `<img class="${className}" src="${row.image}" alt="" loading="lazy">`;
+  if(row?.image&&/^\/catalogo\/fiosul-(?:piquet-)?pv\/[0-9]{4}\.webp$/.test(row.image)) return `<img class="${className}" src="${row.image}" alt="" loading="lazy">`;
   if(row?.hex&&/^#[0-9a-f]{6}$/i.test(row.hex)) return `<span class="${className}" aria-hidden="true" style="--swatch:${row.hex}"></span>`;
   return '';
 }
 function productSwatch(product){
-  if(!product.colorCode||product.name!=='Pv'||normalize(product.supplier)!==normalize('Fio sul (texmalha)')) return '';
-  return colorSwatch((window.fiosulPvColors??[]).find(row=>normalize(row.code)===normalize(product.colorCode)));
+  if(!product.colorCode||normalize(product.supplier)!==normalize('Fio sul (texmalha)')) return '';
+  return colorSwatch(fiosulCatalog(product.name).find(row=>normalize(row.code)===normalize(product.colorCode)));
 }
 function catalogPanel(){
   const rows=allCatalogRows(data()).sort((left,right)=>left.supplier.localeCompare(right.supplier,'pt-BR')||
     left.material.localeCompare(right.material,'pt-BR')||left.color.localeCompare(right.color,'pt-BR'));
   const body=rows.length?table(['Fornecedor','Material','Código','Cor'],rows.map(row=>
-    `<tr><td>${escape(row.supplier)}</td><td>${escape(row.material)}</td><td>${escape(row.code)}</td><td><span class="color-option">${colorSwatch(row)}${escape(row.color)}</span></td></tr>`
+    `<tr><td>${escape(row.supplier)}</td><td>${escape(materialLabel(row.material))}</td><td>${escape(row.code)}</td><td><span class="color-option">${colorSwatch(row)}${escape(row.color)}</span></td></tr>`
   )):empty('Cadastre as cores da tabela de um fornecedor para sugerir códigos na entrada.');
   const source=(window.fiosulPvColors??[]).length
-    ? `<p class="catalog-source">Amostras digitais de referência. <a href="${fiosulPvSource}" target="_blank" rel="noopener">Cartela da Fio Sul</a></p>`:'';
+    ? `<p class="catalog-source">Amostras digitais da Fio Sul. <a href="${fiosulPvSource}" target="_blank" rel="noopener">PV 300</a> · <a href="${fiosulPiquetSource}" target="_blank" rel="noopener">PIQUET PV 088</a></p>`:'';
   return panel('Tabela de cores',source+body,
   `<button class="secondary" id="add-colors" ${demo||!connected?'disabled':''}>Adicionar cores</button>`,'layers');
 }
@@ -541,6 +550,9 @@ function refreshEntryCatalog(reset=false){
   const catalog=$('#entry-color-catalog');
   if(!catalog) return;
   const {supplier,material,color}=form.elements;
+  const ficha=$('#piquet-pv-specs');
+  ficha.hidden=material.value!=='Piquet PV'||normalize(supplier.value)!==normalize('Fio sul (texmalha)');
+  if(ficha.hidden) ficha.open=false;
   const code=form.elements['color-code'];
   const search=$('#catalog-search');
   if(reset) search.value='';
@@ -595,7 +607,7 @@ function field(label,html,wide=false){return `<label class="${wide?'wide':''}">$
 function materialOptions(type){
   const names=type==='Malha'?groups.Malha:[...groups.Tecido,...groups.Tactel];
   const placeholder=type==='Malha'?'Selecione a malha':'Selecione o tecido';
-  return options([['',placeholder],...names.map(name=>[name,name.toLocaleUpperCase('pt-BR')])]);
+  return options([['',placeholder],...names.map(name=>[name,materialLabel(name).toLocaleUpperCase('pt-BR')])]);
 }
 function parseInvoice(xml){
   if(/<!DOCTYPE/i.test(xml)) throw new Error('Selecione um XML de NF-e sem declaração DOCTYPE.');
@@ -698,7 +710,7 @@ function showEntryStep(step, focus=false){
   if(!first){
     const {material,supplier,color,width}=form.elements;
     const colorCode=form.elements['color-code'].value.trim();
-    $('#entry-review-material').textContent=[material.value.toLocaleUpperCase('pt-BR'),color.value.trim(),colorCode].filter(Boolean).join(' · ');
+    $('#entry-review-material').textContent=[materialLabel(material.value).toLocaleUpperCase('pt-BR'),color.value.trim(),colorCode].filter(Boolean).join(' · ');
     $('#entry-review-details').textContent=`${supplier.value} · ${fmt.format(Number(width.value))} cm · ${$('#material-format').textContent}`;
   }
   if(focus){
@@ -735,7 +747,7 @@ function openForm(type, invoiceLine=null){
     const names=[...initialSuppliers,...real.suppliers].sort((a,b)=>a.localeCompare(b,'pt-BR'));
     $('#fields').innerHTML=
       field('Fornecedor','<select name="supplier" required>'+options([['','Selecione'],...names.map(name=>[name,name])])+'</select>',true)+
-      field('Material','<select name="material" required>'+options([['','Selecione'],...materials.map(item=>[item.name,item.name.toLocaleUpperCase('pt-BR')])])+'</select>',true)+
+      field('Material','<select name="material" required>'+options([['','Selecione'],...materials.map(item=>[item.name,materialLabel(item.name).toLocaleUpperCase('pt-BR')])])+'</select>',true)+
       field('Cores da tabela','<textarea name="catalog-rows" rows="6" maxlength="24000" required aria-describedby="catalog-help"></textarea>',true)+
       '<small class="wide" id="catalog-help">Cole um par CÓDIGO;COR por linha. Você também pode colar duas colunas de uma planilha, com o código primeiro. Um código já cadastrado nesta tabela terá a cor atualizada.</small>';
   }else if(type==='entrada'){
@@ -759,6 +771,15 @@ function openForm(type, invoiceLine=null){
       field('Fornecedor','<select name="supplier" required><option value="">Selecione</option>'+options(supplierNames.map(name=>[name,name]),invoiceSupplier)+'</select>',true)+
       field('Largura (cm)','<input name="width" type="number" required min="0.1" max="1000" step="0.1" inputmode="decimal">')+
       '<div class="entry-format"><span>Formato automático</span><strong id="material-format">Tubular</strong></div>'+
+      `<details id="piquet-pv-specs" class="withdrawal-details wide" hidden>
+      <summary>Ficha técnica · PIQUET PV 088</summary>
+      <dl class="material-specs"><div><dt>Largura</dt><dd>1,20 m tubular (±1,5%)</dd></div>
+      <div><dt>Composição</dt><dd>65% poliéster, 35% viscose</dd></div>
+      <div><dt>Rendimento</dt><dd>2,10 m/kg (±5%)</dd></div>
+      <div><dt>Gramatura</dt><dd>198 g/m² (±5%)</dd></div>
+      <div><dt>Acessórios</dt><dd>970 gola e 975 punho</dd></div>
+      <div><dt>Características</dt><dd>Antipilling e Dry</dd></div></dl>
+      <a href="${fiosulPiquetSource}" target="_blank" rel="noopener">Cartela e ficha da Fio Sul</a></details>`+
       '<div id="entry-color-catalog" class="piece-preview wide" hidden><strong>Tabela de cores do fornecedor</strong>'+
       field('Cor ou código','<input type="search" id="catalog-search" placeholder="Ex. PRETO ou 019" autocomplete="off">')+
       '<p id="catalog-match" role="status"></p><div id="catalog-suggestions" class="actions"></div></div>'+
@@ -823,7 +844,7 @@ function refreshPieceSearch(){
       <div class="piece-cards">${matches.slice(0,pieceResultsLimit).map(piece=>{
         const product=products.get(piece.product);
         return `<button type="button" class="secondary piece-card" data-select-piece="${escape(piece.pieceId)}">
-          <strong>${escape(product.name)} · ${escape(colorLabel(product))}</strong>
+          <strong>${escape(materialLabel(product.name))} · ${escape(colorLabel(product))}</strong>
           <span>${escape(product.supplier)} · ${fmt.format(piece.qty)} ${product.unit} · ${fmt.format(product.width)} cm</span>
           <span>Peça ${escape(pieceCode(piece.pieceId))}</span>
         </button>`;
@@ -843,7 +864,7 @@ function showSelectedPiece(focus=false){
   $('#error').textContent='';
   if(!piece) return;
   const product=real.products.find(p=>p.id===piece.product);
-  preview.innerHTML=`<strong>${escape(product.name)} · ${fmt.format(piece.qty)} ${product.unit}</strong><strong class="piece-color color-option">${productSwatch(product)}${escape(colorLabel(product))}</strong><span>${escape(product.supplier)} · ${fmt.format(product.width)} cm · ${product.format}</span><span>Peça ${escape(pieceCode(id))}</span><button type="button" id="change-piece" class="secondary">Trocar peça</button>`;
+  preview.innerHTML=`<strong>${escape(materialLabel(product.name))} · ${fmt.format(piece.qty)} ${product.unit}</strong><strong class="piece-color color-option">${productSwatch(product)}${escape(colorLabel(product))}</strong><span>${escape(product.supplier)} · ${fmt.format(product.width)} cm · ${product.format}</span><span>Peça ${escape(pieceCode(id))}</span><button type="button" id="change-piece" class="secondary">Trocar peça</button>`;
   const date=$('#entry [name="date"]').value;
   $('#withdrawal-date').textContent=date?day(date):'';
   if(focus) preview.focus();
@@ -941,7 +962,7 @@ function openPieceLabels(ids){
     const qr=window.qrcode(0,'M');
     qr.addData(labelPrefix+id);
     qr.make();
-    return `<article class="qr-label">${qr.createImgTag(4,16,'QR Code da peça')}<strong>${escape(product.name)} · ${fmt.format(piece.qty)} ${product.unit}</strong><span>Peça ${escape(pieceCode(id))}</span><strong class="piece-color">${escape(colorLabel(product))}</strong><span>${escape(product.supplier)} · ${fmt.format(product.width)} cm · ${product.format}</span></article>`;
+    return `<article class="qr-label">${qr.createImgTag(4,16,'QR Code da peça')}<strong>${escape(materialLabel(product.name))} · ${fmt.format(piece.qty)} ${product.unit}</strong><span>Peça ${escape(pieceCode(id))}</span><strong class="piece-color">${escape(colorLabel(product))}</strong><span>${escape(product.supplier)} · ${fmt.format(product.width)} cm · ${product.format}</span></article>`;
   }).filter(Boolean);
   if(!labels.length) return;
   $('#label-title').textContent=labels.length===1?'Etiqueta da peça':`Etiquetas das ${labels.length} peças`;
