@@ -31,8 +31,6 @@ dialog{border:1px solid #405266;border-radius:15px;background:var(--card);color:
 .scan-panel{background:#101923;border:1px solid var(--line);border-radius:9px;padding:10px}
 .scan-panel video{display:block;width:100%;max-height:240px;object-fit:contain;background:#000;border-radius:6px}
 .scan-panel p{margin:8px 0}
-.scan-float{display:flex;justify-content:flex-end;position:sticky;bottom:63px;z-index:1;pointer-events:none}
-.scan-float button{pointer-events:auto;border-color:#9c5275;background:#352136;color:#ffb3d2;border-radius:999px;box-shadow:0 3px 14px #080b10ad}
 .withdrawal .dialog-actions{position:sticky;bottom:-19px;z-index:1;background:var(--card);border-top:1px solid var(--line);padding:10px 0 14px}
 .label-action{min-height:32px;padding:3px 7px;margin-left:4px}
 #piece-label{display:grid;justify-items:center;gap:4px;padding:12px;margin-bottom:14px;background:#fff;color:#111;border-radius:8px;text-align:center}
@@ -125,3 +123,14 @@ dialog{border:1px solid #405266;border-radius:15px;background:var(--card);color:
 .entry-dialog .dialog-actions button{min-height:44px}
 .entry-dialog .dialog-actions .primary{min-width:132px}
 @media(max-width:450px){.entry-dialog input,.entry-dialog select{font-size:16px}.entry-dialog .dialog-actions{display:grid;grid-template-columns:1fr 1.4fr}}
+.withdrawal-picker{display:grid;gap:10px}
+.withdrawal-picker #start-scan,.withdrawal .dialog-actions button{min-height:44px}
+#browse-pieces,#more-pieces,#change-piece{justify-self:start}
+#more-pieces{margin-top:8px}
+.withdrawal .piece-cards{max-height:none;overflow:visible}
+.withdrawal .piece-preview{border-left:3px solid var(--pink)}
+.withdrawal-details{border:1px solid var(--line);border-radius:9px;padding:10px;color:var(--muted)}
+.withdrawal-details summary{cursor:pointer;font-size:.88rem;color:var(--fg)}
+.withdrawal-details summary span{margin-left:8px;color:var(--muted)}
+.withdrawal-details .fields{margin-top:10px}
+@media(max-width:450px){.withdrawal input{font-size:16px}.withdrawal .dialog-actions button{flex:1}}

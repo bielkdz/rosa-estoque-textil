@@ -444,6 +444,8 @@ let entryInvoice;
 let formType;
 let formMoveId;
 let entryPieceIds;
+let browsePieces=false;
+let pieceResultsLimit=12;
 const maxEntryPieces=100;
 function field(label,html,wide=false){return `<label class="${wide?'wide':''}">${label}${html}</label>`;}
 function materialOptions(type){
@@ -577,6 +579,7 @@ function openForm(type, invoiceLine=null){
   $('#dialog').classList.toggle('entry-dialog',type==='entrada');
   $('#entry').noValidate=type==='entrada';
   $('#cancel').textContent='Cancelar';
+  $('#save-movement').hidden=false;
   $('#save-movement').textContent=type==='saida'?'Confirmar saída':'Salvar';
   $('#error').textContent='';
   $('#dialog-title').textContent={entrada:'Registrar entrada',saida:'Registrar saída',supplier:'Novo fornecedor',colors:'Adicionar cores à tabela'}[type];
@@ -637,51 +640,69 @@ function openForm(type, invoiceLine=null){
   }else{
     const available=availablePieces(real);
     if(!available.length){notify('Registre uma entrada antes de dar saída.');return;}
+    browsePieces=false;
+    pieceResultsLimit=12;
     $('#fields').innerHTML=
-      field('Buscar por material, cor ou código','<input type="search" id="piece-search" placeholder="Ex. PIQUE, PRETO ou 019">',true)+
-      '<input type="hidden" name="piece"><div class="wide" id="piece-results"></div>'+
-      '<div class="piece-preview wide" id="piece-preview" hidden></div>'+
+      '<section class="wide withdrawal-picker" id="withdrawal-picker">'+
+      '<button type="button" class="primary" id="start-scan">Escanear QR da peça</button>'+
+      field('Buscar peça','<input type="search" id="piece-search" placeholder="Material, cor ou código" autocomplete="off">')+
+      '<button type="button" class="secondary" id="browse-pieces" aria-expanded="false" aria-controls="piece-results">Ver peças disponíveis</button>'+
+      '<div id="piece-results" hidden></div></section>'+
+      '<input type="hidden" name="piece">'+
       '<div class="scan-panel wide" id="scan-panel" hidden><video id="scan-video" playsinline muted hidden aria-label="Câmera para ler o QR Code"></video><p id="scan-status" role="status"></p><button type="button" class="secondary" id="stop-scan">Fechar câmera</button></div>'+
-      date+note+
-      '<div class="scan-float wide"><button type="button" class="secondary" id="start-scan">Escanear peça</button></div>';
+      '<div class="piece-preview wide" id="piece-preview" tabindex="-1" hidden></div>'+
+      '<details class="wide withdrawal-details" id="withdrawal-details" hidden><summary>Data e observação <span id="withdrawal-date"></span></summary><div class="fields">'+date+note+'</div></details>';
     refreshPieceSearch();
   }
   $('#dialog').showModal();
 }
 function refreshPieceSearch(){
   const query=normalize($('#piece-search').value.trim());
-  const select=$('#entry [name="piece"]');
+  const results=$('#piece-results');
+  const browse=$('#browse-pieces');
+  const input=$('#entry [name="piece"]');
+  const terms=query.split(/\s+/);
   const products=new Map(real.products.map(product=>[product.id,product]));
-  const available=availablePieces(real).filter(piece=>{
-    const product=products.get(piece.product);
-    return normalize(`${productSearch(product)} ${pieceCode(piece.pieceId)} ${piece.pieceId}`).includes(query);
-  });
-  if(!available.some(piece=>piece.pieceId===select.value)) select.value='';
-  const limit=30;
-  const visible=available.slice(0,limit);
-  $('#piece-results').innerHTML=available.length?`<p class="piece-count" role="status">${available.length>limit?`Mostrando ${limit} de ${available.length} peças. Refine a busca.`:`${available.length} ${available.length===1?'peça encontrada':'peças encontradas'}`}</p>
-    <div class="piece-cards">${visible.map(piece=>{
+  const pieces=availablePieces(real);
+  if(input.value&&!pieces.some(piece=>piece.pieceId===input.value)) input.value='';
+  browse.hidden=Boolean(query);
+  browse.setAttribute('aria-expanded',String(browsePieces&&!query));
+  browse.textContent=browsePieces?'Ocultar lista':'Ver peças disponíveis';
+  results.hidden=!query&&!browsePieces;
+  if(!results.hidden){
+    const matches=query?pieces.filter(piece=>{
       const product=products.get(piece.product);
-      return `<button type="button" class="secondary piece-card" data-select-piece="${escape(piece.pieceId)}" aria-pressed="${piece.pieceId===select.value}">
-        <strong>${escape(product.name)} · ${escape(colorLabel(product))}</strong>
-        <span>${escape(product.supplier)} · ${fmt.format(piece.qty)} ${product.unit} · ${fmt.format(product.width)} cm</span>
-        <span>Peça ${escape(pieceCode(piece.pieceId))}</span>
-      </button>`;
-    }).join('')}</div>`:'<p class="piece-count" role="status">Nenhuma peça encontrada.</p>';
+      const text=normalize(`${productSearch(product)} ${pieceCode(piece.pieceId)} ${piece.pieceId}`);
+      return terms.every(term=>text.includes(term));
+    }):pieces;
+    results.innerHTML=matches.length?`<p class="piece-count" role="status">${matches.length} ${matches.length===1?'peça encontrada':'peças encontradas'}</p>
+      <div class="piece-cards">${matches.slice(0,pieceResultsLimit).map(piece=>{
+        const product=products.get(piece.product);
+        return `<button type="button" class="secondary piece-card" data-select-piece="${escape(piece.pieceId)}">
+          <strong>${escape(product.name)} · ${escape(colorLabel(product))}</strong>
+          <span>${escape(product.supplier)} · ${fmt.format(piece.qty)} ${product.unit} · ${fmt.format(product.width)} cm</span>
+          <span>Peça ${escape(pieceCode(piece.pieceId))}</span>
+        </button>`;
+      }).join('')}</div>${matches.length>pieceResultsLimit?'<button type="button" id="more-pieces" class="secondary">Mostrar mais peças</button>':''}`:
+      '<p class="piece-count" role="status">Nenhuma peça encontrada.</p>';
+  }
   showSelectedPiece();
 }
-function showSelectedPiece(){
+function showSelectedPiece(focus=false){
   const id=$('#entry [name="piece"]').value;
-  $('#piece-results').querySelectorAll('[data-select-piece]').forEach(button=>{
-    button.setAttribute('aria-pressed',String(button.dataset.selectPiece===id));
-  });
-  const piece=availablePieces(real).find(item=>item.pieceId===id);
+  const piece=id&&availablePieces(real).find(item=>item.pieceId===id);
   const preview=$('#piece-preview');
+  $('#withdrawal-picker').hidden=Boolean(piece);
+  $('#withdrawal-details').hidden=!piece;
+  $('#save-movement').hidden=!piece;
   preview.hidden=!piece;
   $('#error').textContent='';
   if(!piece) return;
   const product=real.products.find(p=>p.id===piece.product);
-  preview.innerHTML=`<strong>${escape(product.name)} · ${fmt.format(piece.qty)} ${product.unit}</strong><strong class="piece-color">${escape(colorLabel(product))}</strong><span>${escape(product.supplier)} · ${fmt.format(product.width)} cm · ${product.format}</span><span>Peça ${escape(pieceCode(id))}</span>`;
+  preview.innerHTML=`<strong>${escape(product.name)} · ${fmt.format(piece.qty)} ${product.unit}</strong><strong class="piece-color">${escape(colorLabel(product))}</strong><span>${escape(product.supplier)} · ${fmt.format(product.width)} cm · ${product.format}</span><span>Peça ${escape(pieceCode(id))}</span><button type="button" id="change-piece" class="secondary">Trocar peça</button>`;
+  const date=$('#entry [name="date"]').value;
+  $('#withdrawal-date').textContent=date?day(date):'';
+  if(focus) preview.focus();
 }
 const labelPrefix='rosa-peca:';
 function selectScannedPiece(raw){
@@ -692,10 +713,8 @@ function selectScannedPiece(raw){
   const matching=available.filter(piece=>pieceCode(piece.pieceId).toLowerCase()===id);
   const piece=exact||(matching.length===1?matching[0]:null);
   if(!piece) return false;
-  $('#piece-search').value='';
-  refreshPieceSearch();
   $('#entry [name="piece"]').value=piece.pieceId;
-  showSelectedPiece();
+  showSelectedPiece(true);
   return true;
 }
 let scanSession;
@@ -751,7 +770,7 @@ async function startScanner(){
             $('#error').textContent='QR Code sem peça disponível neste estoque. Busque pelo material ou tente outro código.';
             $('#error').scrollIntoView({block:'nearest'});
           }
-          $('#start-scan').focus({preventScroll:true});
+          if(!found) $('#start-scan').focus({preventScroll:true});
           return;
         }
       }
@@ -921,9 +940,26 @@ document.addEventListener('click',event=>{
     refreshEntryCatalog();
     $('#catalog-search').focus();
   }
-  if(button.dataset.selectPiece){
-    $('#entry [name="piece"]').value=button.dataset.selectPiece;
+  if(button.id==='browse-pieces'){
+    browsePieces=!browsePieces;
+    pieceResultsLimit=12;
+    refreshPieceSearch();
+  }
+  if(button.id==='more-pieces'){
+    const firstNew=pieceResultsLimit;
+    pieceResultsLimit+=12;
+    refreshPieceSearch();
+    $('#piece-results').querySelectorAll('[data-select-piece]')[firstNew]?.focus();
+  }
+  if(button.id==='change-piece'){
+    $('#entry [name="piece"]').value='';
     showSelectedPiece();
+    $('#piece-search').focus();
+  }
+  if(button.dataset.selectPiece){
+    stopScanner();
+    $('#entry [name="piece"]').value=button.dataset.selectPiece;
+    showSelectedPiece(true);
   }
   if(button.id==='retry-sync') refreshStock();
   if(button.id==='import-stock') importStock();
@@ -972,10 +1008,10 @@ $('#label-dialog').addEventListener('close',()=>{
 });
 window.addEventListener('pagehide',stopScanner);
 $('#entry').addEventListener('keydown',event=>{
-  if(event.key==='Enter'&&event.target.id==='catalog-search') event.preventDefault();
+  if(event.key==='Enter'&&['catalog-search','piece-search'].includes(event.target.id)) event.preventDefault();
 });
 $('#entry').addEventListener('input',event=>{
-  if(event.target.id==='piece-search') refreshPieceSearch();
+  if(event.target.id==='piece-search'){pieceResultsLimit=12;refreshPieceSearch();}
   if(event.target.id==='catalog-search') refreshEntryCatalog();
   if(['color','color-code'].includes(event.target.name)){
     const catalog=$('#entry-color-catalog');
@@ -984,6 +1020,7 @@ $('#entry').addEventListener('input',event=>{
 });
 $('#entry').addEventListener('change',event=>{
   const {name,value}=event.target;
+  if(formType==='saida'&&name==='date') $('#withdrawal-date').textContent=value?day(value):'';
   if(name==='supplier'&&formType==='entrada'){refreshEntryCatalog(true);return;}
   if(name==='piece'){showSelectedPiece();return;}
   if(name==='piece-count'){showEntryMeasures();return;}
@@ -999,13 +1036,16 @@ $('#entry').addEventListener('change',event=>{
   showEntryMeasures(true);
   refreshEntryCatalog(true);
 });
+$('#entry').addEventListener('invalid',event=>{
+  if(formType==='saida'&&event.target.name==='date') $('#withdrawal-details').open=true;
+},true);
 let saving=false;
 $('#dialog').addEventListener('cancel',event=>{
   if(saving) event.preventDefault();
 });
 $('#entry').addEventListener('submit',async event=>{
   event.preventDefault();
-  if(saving) return;
+  if(saving||formType==='saida'&&!$('#entry [name="piece"]').value) return;
   if(formType==='entrada'){
     const form=event.target;
     const first=form.dataset.entryStep==='1';
