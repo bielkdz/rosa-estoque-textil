@@ -854,7 +854,8 @@ function openForm(type, invoiceLine=null){
       '<label class="entry-save-color wide"><input type="checkbox" name="save-color" value="yes"><span>Salvar cor e código na tabela do fornecedor</span></label>'+
       '</section><section id="entry-pieces-step" class="fields wide" hidden><div class="piece-preview entry-review wide"><strong id="entry-review-material"></strong><span id="entry-review-details"></span></div>'+
       field('Número de peças','<input name="piece-count" type="number" required min="1" max="'+maxEntryPieces+'" step="1" value="1" inputmode="numeric">')+
-      date+'<div id="piece-measures" class="piece-measures wide"></div>'+note+'</section>';
+      date+'<label id="piece-measure-mode" class="entry-save-color wide" hidden><input type="checkbox" name="individual-measures"><span>Informar por peça</span></label>'+
+      '<div id="piece-measures" class="piece-measures wide"></div>'+note+'</section>';
     if(suggestion){
       const form=$('#entry');
       const tab=suggestion.category==='Malha'?'Malha':'Tecido';
@@ -1057,6 +1058,14 @@ function showEntryMeasures(reset=false){
   const container=$('#piece-measures');
   const previous=reset?[]:[...container.querySelectorAll('input')];
   const size=count.validity.valid?Number(count.value):0;
+  const individual=form.elements['individual-measures'];
+  if(reset) individual.checked=false;
+  $('#piece-measure-mode').hidden=size<=1;
+  const shared=size>1&&!individual.checked;
+  while(entryPieceIds.length<size) entryPieceIds.push(crypto.randomUUID());
+  const previousShared=previous.find(input=>input.name==='piece-qty-shared');
+  const commonAmount=previous.every(input=>input.value===previous[0]?.value)?previous[0]?.value:'';
+  const unitLabel=material?unitsForEntry(material.category):'Peso ou comprimento da peça';
   // The commercial quantity belongs to the invoice line as a whole.
   const unit=normalize(entryInvoice?.unit||'');
   const invoiceMeasure=size===1&&material&&
@@ -1064,13 +1073,13 @@ function showEntryMeasures(reset=false){
     ?entryInvoice.quantity:null;
   const validInvoiceMeasure=invoiceMeasure>=0.001&&invoiceMeasure<=999999999&&
     Math.abs(invoiceMeasure*1000-Math.round(invoiceMeasure*1000))<0.00001;
-  container.innerHTML=Array.from({length:size},(_,index)=>{
-    if(!entryPieceIds[index]) entryPieceIds[index]=crypto.randomUUID();
-    const old=previous[index];
+  container.innerHTML=Array.from({length:shared?1:size},(_,index)=>{
+    const old=shared?previous[0]:previousShared??previous[index];
     const autofill=(!old||old.dataset.invoiceMeasure==='true')&&validInvoiceMeasure;
-    const amount=autofill?invoiceMeasure:old?.dataset.invoiceMeasure==='true'?'':old?.value??'';
-    return field(`Peça ${index+1} · ${material?unitsForEntry(material.category):'peso ou comprimento'}`,
-      `<input name="piece-qty-${index}" type="number" required ${material?'':'disabled'} min="0.001" max="999999999" step="0.001" inputmode="decimal" value="${escape(amount)}"${autofill?' data-invoice-measure="true"':''}>`+
+    const amount=autofill?invoiceMeasure:old?.dataset.invoiceMeasure==='true'?'':(shared?commonAmount:old?.value)??'';
+    const label=shared?`${unitLabel} · mesma medida para as ${size} peças`:`Peça ${index+1} · ${unitLabel}`;
+    return field(label,
+      `<input name="piece-qty-${shared?'shared':index}" type="number" required ${material?'':'disabled'} min="0.001" max="999999999" step="0.001" inputmode="decimal" value="${escape(amount)}"${autofill?' data-invoice-measure="true"':''}>`+
       (autofill?'<small class="invoice-measure-source">Quantidade da NF-e · confirme para esta peça</small>':'')+
       (material?.category==='Malha'?'<small class="piece-estimate"></small>':''));
   }).join('');
@@ -1138,7 +1147,7 @@ async function save(fields){
         return;
       }
       moves=entryPieceIds.slice(0,count).map((pieceId,index)=>({
-        id:pieceId,pieceId,product:id,qty:Number(fields['piece-qty-'+index]),entryBatch:formMoveId,...(entryInvoice?{invoice:entryInvoice}:{})
+        id:pieceId,pieceId,product:id,qty:Number(fields['piece-qty-shared']??fields['piece-qty-'+index]),entryBatch:formMoveId,...(entryInvoice?{invoice:entryInvoice}:{})
       }));
       if(moves.length!==count||moves.some(move=>!Number.isFinite(move.qty)||move.qty<0.001||move.qty>999999999)){
         $('#error').textContent='Informe o peso ou comprimento de todas as peças.';
@@ -1308,7 +1317,7 @@ $('#entry').addEventListener('change',event=>{
   if(formType==='saida'&&name==='date') $('#withdrawal-date').textContent=value?day(value):'';
   if(name==='supplier'&&formType==='entrada'){refreshEntryWidth();refreshEntryCatalog(true);return;}
   if(name==='piece'){showSelectedPiece();return;}
-  if(name==='piece-count'){showEntryMeasures();return;}
+  if(name==='piece-count'||name==='individual-measures'){showEntryMeasures();return;}
   if(formType!=='entrada') return;
   const select=$('#entry [name="material"]');
   if(name==='material-type'){
