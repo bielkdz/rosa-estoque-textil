@@ -23,25 +23,28 @@
       <p class="access-product">Controle de <strong>estoque têxtil</strong></p>
     </div>
   </section>
-  <section class="access-card">
-    <h1 id="access-title">Acessar o estoque</h1>
-    <p id="access-status" class="access-status" role="status">Verificando acesso…</p>
-    <button id="retry-access" class="secondary" type="button" hidden>Tentar novamente</button>
-    <form id="firebase-login" class="login-panel" hidden>
-      <label class="access-field">Usuário
-        <input type="text" name="usuario" minlength="3" maxlength="32" pattern="[A-Za-z0-9_]+" autocapitalize="none" spellcheck="false" autocomplete="username" enterkeyhint="next" required>
-      </label>
-      <div class="access-field">
-        <label for="access-password">Senha</label>
-        <div class="access-password">
-          <input id="access-password" type="password" name="password" autocomplete="current-password" enterkeyhint="go" required>
-          <button id="toggle-password" type="button" aria-controls="access-password">Mostrar</button>
+  <div class="access-entry">
+    <div class="access-ripple" aria-hidden="true"><i></i><i></i><i></i></div>
+    <section class="access-card">
+      <h1 id="access-title">Acessar o estoque</h1>
+      <p id="access-status" class="access-status" role="status">Verificando acesso…</p>
+      <button id="retry-access" class="secondary" type="button" hidden>Tentar novamente</button>
+      <form id="firebase-login" class="login-panel" hidden>
+        <label class="access-field">Usuário
+          <input type="text" name="usuario" minlength="3" maxlength="32" pattern="[A-Za-z0-9_]+" autocapitalize="none" spellcheck="false" autocomplete="username" enterkeyhint="next" required>
+        </label>
+        <div class="access-field">
+          <label for="access-password">Senha</label>
+          <div class="access-password">
+            <input id="access-password" type="password" name="password" autocomplete="current-password" enterkeyhint="go" required>
+            <button id="toggle-password" type="button" aria-controls="access-password">Mostrar</button>
+          </div>
         </div>
-      </div>
-      <p id="firebase-login-error" class="error" role="alert"></p>
-      <button id="login-submit" type="submit" class="primary">Entrar</button>
-    </form>
-  </section>
+        <p id="firebase-login-error" class="error" role="alert"></p>
+        <button id="login-submit" type="submit" class="primary">Entrar</button>
+      </form>
+    </section>
+  </div>
 </main>
 <div class="layout">
 <aside>
