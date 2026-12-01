@@ -27,7 +27,7 @@ const supplierGroups = {
   'Tecidos e fábricas':['Cedro','Litoral','Ab têxtil','Focus','Tecidos total','Estação dos tecidos','Doptex','Geraldo']
 };
 const materials=Object.entries(groups).flatMap(([category,names])=>names.map(name=>({name,category})));
-const materialLabel=(name)=>name==='Pique'?'Piquete':name;
+const materialLabel=(name)=>({Pique:'Piquete','Piquete Pix':'Piquet Mix'}[name]??name);
 const initialSuppliers=Object.values(supplierGroups).flat();
 const formatFor=(category)=>category==='Malha'?'Tubular':'Plano';
 function readStock(stored){
@@ -480,17 +480,24 @@ function history(){
 function colorCatalogKey(row){
   return JSON.stringify([row.supplier,row.material,row.code].map(normalize));
 }
-const fiosulPvSource='https://fiosulmalhas.com.br/site/produto/malha-pv-antipilling/';
-const fiosulPiquetSource='https://fiosulmalhas.com.br/site/produto/088/';
-function fiosulCatalog(material){
-  if(material==='Pv') return window.fiosulPvColors??[];
-  if(material==='Piquet PV') return window.fiosulPiquetPvColors??[];
-  return [];
-}
+const fiosulCatalogs={
+  Pv:{colors:window.fiosulPvColors??[],title:'PV 300',source:'https://fiosulmalhas.com.br/site/produto/malha-pv-antipilling/'},
+  'Piquet PV':{
+    colors:window.fiosulPiquetPvColors??[],title:'PIQUET PV 088',source:'https://fiosulmalhas.com.br/site/produto/088/',
+    details:[['Largura','1,20 m tubular (±1,5%)'],['Composição','65% poliéster, 35% viscose'],['Rendimento','2,10 m/kg (±5%)'],
+      ['Gramatura','198 g/m² (±5%)'],['Acessórios','970 gola e 975 punho'],['Características','Antipilling e Dry']]
+  },
+  'Piquete Pix':{
+    colors:window.fiosulPiquetMixColors??[],title:'PIQUET MIX 085',source:'https://fiosulmalhas.com.br/site/produto/085/',
+    details:[['Largura','1,20 m tubular (±1,5%)'],['Composição','60% poliéster, 40% algodão'],['Rendimento','2,30 m/kg (±5%)'],
+      ['Gramatura','181 g/m² (±5%)'],['Acessórios','993 gola e 942 punho'],['Características','Antipilling e alta solidez'],
+      ['Versão mescla','67% poliéster, 33% algodão · 180 g/m² (±5%) · 2,31 m/kg (±5%)']]
+  }
+};
+const fiosulSupplier='Fio sul (texmalha)';
 function allCatalogRows(records){
-  const base=[...fiosulCatalog('Pv').map(row=>({...row,material:'Pv'})),
-    ...fiosulCatalog('Piquet PV').map(row=>({...row,material:'Piquet PV'}))]
-    .map(row=>({...row,supplier:'Fio sul (texmalha)'}));
+  const base=Object.entries(fiosulCatalogs).flatMap(([material,catalog])=>
+    catalog.colors.map(row=>({...row,material,supplier:fiosulSupplier})));
   const combined=new Map(base.map(row=>[colorCatalogKey(row),row]));
   for(const row of records.colorCatalog??[]){
     const key=colorCatalogKey(row);
@@ -510,8 +517,8 @@ function colorSwatch(row,large=false){
   return '';
 }
 function productSwatch(product){
-  if(!product.colorCode||normalize(product.supplier)!==normalize('Fio sul (texmalha)')) return '';
-  return colorSwatch(fiosulCatalog(product.name).find(row=>normalize(row.code)===normalize(product.colorCode)));
+  if(!product.colorCode||normalize(product.supplier)!==normalize(fiosulSupplier)) return '';
+  return colorSwatch(fiosulCatalogs[product.name]?.colors.find(row=>normalize(row.code)===normalize(product.colorCode)));
 }
 function catalogPanel(){
   const rows=allCatalogRows(data()).sort((left,right)=>left.supplier.localeCompare(right.supplier,'pt-BR')||
@@ -519,8 +526,9 @@ function catalogPanel(){
   const body=rows.length?table(['Fornecedor','Material','Código','Cor'],rows.map(row=>
     `<tr><td>${escape(row.supplier)}</td><td>${escape(materialLabel(row.material))}</td><td>${escape(row.code)}</td><td><span class="color-option">${colorSwatch(row)}${escape(row.color)}</span></td></tr>`
   )):empty('Cadastre as cores da tabela de um fornecedor para sugerir códigos na entrada.');
-  const source=(window.fiosulPvColors??[]).length
-    ? `<p class="catalog-source">Amostras digitais da Fio Sul. <a href="${fiosulPvSource}" target="_blank" rel="noopener">PV 300</a> · <a href="${fiosulPiquetSource}" target="_blank" rel="noopener">PIQUET PV 088</a></p>`:'';
+  const references=Object.values(fiosulCatalogs).filter(catalog=>catalog.colors.length).map(catalog=>
+    `<a href="${escape(catalog.source)}" target="_blank" rel="noopener">${escape(catalog.title)}</a>`);
+  const source=references.length?`<p class="catalog-source">Cartelas da Fio Sul. ${references.join(' · ')}</p>`:'';
   return panel('Tabela de cores',source+body,
   `<button class="secondary" id="add-colors" ${demo||!connected?'disabled':''}>Adicionar cores</button>`,'layers');
 }
@@ -550,9 +558,16 @@ function refreshEntryCatalog(reset=false){
   const catalog=$('#entry-color-catalog');
   if(!catalog) return;
   const {supplier,material,color}=form.elements;
-  const ficha=$('#piquet-pv-specs');
-  ficha.hidden=material.value!=='Piquet PV'||normalize(supplier.value)!==normalize('Fio sul (texmalha)');
-  if(ficha.hidden) ficha.open=false;
+  const ficha=$('#fiosul-material-specs');
+  const article=normalize(supplier.value)===normalize(fiosulSupplier)?fiosulCatalogs[material.value]:null;
+  ficha.hidden=!article?.details;
+  if(ficha.dataset.article!==(article?.title||'')){
+    ficha.dataset.article=article?.title||'';
+    ficha.open=false;
+    ficha.innerHTML=article?.details?`<summary>Ficha técnica · ${escape(article.title)}</summary>
+      <dl class="material-specs">${article.details.map(([label,value])=>`<div><dt>${escape(label)}</dt><dd>${escape(value)}</dd></div>`).join('')}</dl>
+      <a href="${escape(article.source)}" target="_blank" rel="noopener">Ficha da Fio Sul</a>`:'';
+  }
   const code=form.elements['color-code'];
   const search=$('#catalog-search');
   if(reset) search.value='';
@@ -771,15 +786,7 @@ function openForm(type, invoiceLine=null){
       field('Fornecedor','<select name="supplier" required><option value="">Selecione</option>'+options(supplierNames.map(name=>[name,name]),invoiceSupplier)+'</select>',true)+
       field('Largura (cm)','<input name="width" type="number" required min="0.1" max="1000" step="0.1" inputmode="decimal">')+
       '<div class="entry-format"><span>Formato automático</span><strong id="material-format">Tubular</strong></div>'+
-      `<details id="piquet-pv-specs" class="withdrawal-details wide" hidden>
-      <summary>Ficha técnica · PIQUET PV 088</summary>
-      <dl class="material-specs"><div><dt>Largura</dt><dd>1,20 m tubular (±1,5%)</dd></div>
-      <div><dt>Composição</dt><dd>65% poliéster, 35% viscose</dd></div>
-      <div><dt>Rendimento</dt><dd>2,10 m/kg (±5%)</dd></div>
-      <div><dt>Gramatura</dt><dd>198 g/m² (±5%)</dd></div>
-      <div><dt>Acessórios</dt><dd>970 gola e 975 punho</dd></div>
-      <div><dt>Características</dt><dd>Antipilling e Dry</dd></div></dl>
-      <a href="${fiosulPiquetSource}" target="_blank" rel="noopener">Cartela e ficha da Fio Sul</a></details>`+
+      '<details id="fiosul-material-specs" class="withdrawal-details wide" hidden></details>'+
       '<div id="entry-color-catalog" class="piece-preview wide" hidden><strong>Tabela de cores do fornecedor</strong>'+
       field('Cor ou código','<input type="search" id="catalog-search" placeholder="Ex. PRETO ou 019" autocomplete="off">')+
       '<p id="catalog-match" role="status"></p><div id="catalog-suggestions" class="actions"></div></div>'+
