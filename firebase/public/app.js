@@ -383,6 +383,12 @@ function readColorRows(text){
   if(!rows.size) throw new Error('Informe pelo menos uma cor.');
   return [...rows.values()];
 }
+function applyCatalogColor(row){
+  const form=$('#entry');
+  form.elements.color.value=row.color;
+  form.elements['color-code'].value=row.code;
+  $('#entry-color-catalog').dataset.applied='true';
+}
 function refreshEntryCatalog(reset=false){
   const form=$('#entry');
   const catalog=$('#entry-color-catalog');
@@ -390,18 +396,26 @@ function refreshEntryCatalog(reset=false){
   const {supplier,material,color}=form.elements;
   const code=form.elements['color-code'];
   const search=$('#catalog-search');
-  const select=$('#catalog-color');
-  if(reset){
-    if(catalog.dataset.applied==='true'){color.value='';code.value='';}
-    catalog.dataset.applied='false';
-    search.value='';
-  }
+  if(reset) search.value='';
   const rows=catalogRows(supplier.value,material.value);
   catalog.hidden=!rows.length;
   const query=normalize(search.value.trim());
-  const matches=rows.filter(row=>normalize(row.code+' '+row.color).includes(query));
-  select.innerHTML=options([['',matches.length?'Selecione uma cor':'Nenhuma cor encontrada'],
-    ...matches.map(row=>[row.code,row.code+' · '+row.color])],reset?'':select.value);
+  const exact=rows.find(row=>normalize(row.code)===query);
+  const output=$('#catalog-match');
+  const suggestions=$('#catalog-suggestions');
+  if(exact){
+    applyCatalogColor(exact);
+    output.textContent=exact.color+' · '+exact.code;
+    suggestions.innerHTML='';
+    return;
+  }
+  if(catalog.dataset.applied==='true'){color.value='';code.value='';}
+  catalog.dataset.applied='false';
+  const matches=rows.filter(row=>query&&(normalize(row.code).includes(query)||normalize(row.color).includes(query)));
+  output.textContent=!query?'':matches.length?'Selecione uma cor da tabela.':'Nenhuma cor encontrada. Você pode preencher os campos manualmente.';
+  suggestions.innerHTML=matches.slice(0,8).map(row=>
+    `<button type="button" class="secondary" data-catalog-code="${escape(row.code)}">${escape(row.color)} · ${escape(row.code)}</button>`
+  ).join('');
 }
 function suppliers(){
   const categories=Object.entries(supplierGroups);
@@ -545,8 +559,8 @@ function openForm(type, invoiceLine=null){
       field('Formato','<input id="material-format" value="Tubular" readonly>')+
       field('Largura (cm)','<input name="width" type="number" required min="0.1" max="1000" step="0.1" inputmode="decimal">')+
       '<div id="entry-color-catalog" class="piece-preview wide" hidden><strong>Tabela de cores do fornecedor</strong>'+
-      field('Buscar na tabela','<input type="search" id="catalog-search" placeholder="Nome ou código da cor">')+
-      field('Cor da tabela','<select id="catalog-color"></select>')+'</div>'+
+      field('Cor ou código','<input type="search" id="catalog-search" placeholder="Ex. PRETO ou 019" autocomplete="off">')+
+      '<p id="catalog-match" role="status"></p><div id="catalog-suggestions" class="actions"></div></div>'+
       field('Cor','<input name="color" maxlength="60" required placeholder="Ex. PRETO">')+
       field('Código da cor (opcional)','<input name="color-code" maxlength="40" placeholder="Ex. 019">')+
       field('Número de peças','<input name="piece-count" type="number" required min="1" max="'+maxEntryPieces+'" step="1" value="1" inputmode="numeric">')+
@@ -558,41 +572,49 @@ function openForm(type, invoiceLine=null){
     if(!available.length){notify('Registre uma entrada antes de dar saída.');return;}
     $('#fields').innerHTML=
       field('Buscar por material, cor ou código','<input type="search" id="piece-search" placeholder="Ex. PIQUE, PRETO ou 019">',true)+
-      field('Peça inteira em estoque','<select name="piece" required>'+pieceOptions(available)+'</select>',true)+
+      '<input type="hidden" name="piece"><div class="wide" id="piece-results"></div>'+
       '<div class="piece-preview wide" id="piece-preview" hidden></div>'+
       '<div class="scan-panel wide" id="scan-panel" hidden><video id="scan-video" playsinline muted hidden aria-label="Câmera para ler o QR Code"></video><p id="scan-status" role="status"></p><button type="button" class="secondary" id="stop-scan">Fechar câmera</button></div>'+
       date+note+
       '<div class="scan-float wide"><button type="button" class="secondary" id="start-scan">Escanear peça</button></div>';
-
+    refreshPieceSearch();
   }
   $('#dialog').showModal();
-}
-function pieceOptions(pieces,selected=''){
-  return options([['','Selecione a peça'],...pieces.map(piece=>{
-    const product=real.products.find(p=>p.id===piece.product);
-    return [piece.pieceId,`${product.name} · ${colorLabel(product)} · ${fmt.format(piece.qty)} ${product.unit} · ${product.supplier} · ${pieceCode(piece.pieceId)}`];
-  })],selected);
 }
 function refreshPieceSearch(){
   const query=normalize($('#piece-search').value.trim());
   const select=$('#entry [name="piece"]');
+  const products=new Map(real.products.map(product=>[product.id,product]));
   const available=availablePieces(real).filter(piece=>{
-    const product=real.products.find(p=>p.id===piece.product);
+    const product=products.get(piece.product);
     return normalize(`${productSearch(product)} ${pieceCode(piece.pieceId)} ${piece.pieceId}`).includes(query);
   });
-  select.innerHTML=pieceOptions(available,select.value);
-  select.options[0].textContent=available.length?'Selecione a peça':'Nenhuma peça encontrada';
+  if(!available.some(piece=>piece.pieceId===select.value)) select.value='';
+  const limit=30;
+  const visible=available.slice(0,limit);
+  $('#piece-results').innerHTML=available.length?`<p class="piece-count" role="status">${available.length>limit?`Mostrando ${limit} de ${available.length} peças. Refine a busca.`:`${available.length} ${available.length===1?'peça encontrada':'peças encontradas'}`}</p>
+    <div class="piece-cards">${visible.map(piece=>{
+      const product=products.get(piece.product);
+      return `<button type="button" class="secondary piece-card" data-select-piece="${escape(piece.pieceId)}" aria-pressed="${piece.pieceId===select.value}">
+        <strong>${escape(product.name)} · ${escape(colorLabel(product))}</strong>
+        <span>${escape(product.supplier)} · ${fmt.format(piece.qty)} ${product.unit} · ${fmt.format(product.width)} cm</span>
+        <span>Peça ${escape(pieceCode(piece.pieceId))}</span>
+      </button>`;
+    }).join('')}</div>`:'<p class="piece-count" role="status">Nenhuma peça encontrada.</p>';
   showSelectedPiece();
 }
 function showSelectedPiece(){
   const id=$('#entry [name="piece"]').value;
+  $('#piece-results').querySelectorAll('[data-select-piece]').forEach(button=>{
+    button.setAttribute('aria-pressed',String(button.dataset.selectPiece===id));
+  });
   const piece=availablePieces(real).find(item=>item.pieceId===id);
   const preview=$('#piece-preview');
   preview.hidden=!piece;
   $('#error').textContent='';
   if(!piece) return;
   const product=real.products.find(p=>p.id===piece.product);
-  preview.innerHTML=`<strong>${escape(product.name)} · ${fmt.format(piece.qty)} ${product.unit}</strong><span>${escape(colorLabel(product))}</span><span>${escape(product.supplier)} · ${fmt.format(product.width)} cm · ${product.format}</span><span>Peça ${escape(pieceCode(id))}</span>`;
+  preview.innerHTML=`<strong>${escape(product.name)} · ${fmt.format(piece.qty)} ${product.unit}</strong><strong class="piece-color">${escape(colorLabel(product))}</strong><span>${escape(product.supplier)} · ${fmt.format(product.width)} cm · ${product.format}</span><span>Peça ${escape(pieceCode(id))}</span>`;
 }
 const labelPrefix='rosa-peca:';
 function selectScannedPiece(raw){
@@ -689,7 +711,7 @@ function openPieceLabels(ids){
     const qr=window.qrcode(0,'M');
     qr.addData(labelPrefix+id);
     qr.make();
-    return `<article class="qr-label">${qr.createImgTag(4,16,'QR Code da peça')}<strong>${escape(product.name)} · ${fmt.format(piece.qty)} ${product.unit}</strong><span>Peça ${escape(pieceCode(id))}</span><span>${escape(colorLabel(product))}</span><span>${escape(product.supplier)} · ${fmt.format(product.width)} cm · ${product.format}</span></article>`;
+    return `<article class="qr-label">${qr.createImgTag(4,16,'QR Code da peça')}<strong>${escape(product.name)} · ${fmt.format(piece.qty)} ${product.unit}</strong><span>Peça ${escape(pieceCode(id))}</span><strong class="piece-color">${escape(colorLabel(product))}</strong><span>${escape(product.supplier)} · ${fmt.format(product.width)} cm · ${product.format}</span></article>`;
   }).filter(Boolean);
   if(!labels.length) return;
   $('#label-title').textContent=labels.length===1?'Etiqueta da peça':`Etiquetas das ${labels.length} peças`;
@@ -772,7 +794,7 @@ async function save(fields){
     }else{
       const piece=availablePieces(real).find(item=>item.pieceId===fields.piece);
       if(!piece){
-        $('#error').textContent='Essa peça já saiu do estoque. Feche e abra o formulário para atualizar a lista.';
+        $('#error').textContent=fields.piece?'Essa peça já saiu do estoque. Atualize a busca.':'Selecione uma peça para confirmar a saída.';
         return;
       }
       if(fields.date<piece.date){
@@ -827,6 +849,15 @@ document.addEventListener('click',event=>{
     const item=items.find(row=>row.line===button.dataset.invoiceLine);
     if(item&&!busy){$('#invoice-dialog').close();openForm('entrada',{...invoice,...item});}
   }
+  if(button.dataset.catalogCode){
+    $('#catalog-search').value=button.dataset.catalogCode;
+    refreshEntryCatalog();
+    $('#catalog-search').focus();
+  }
+  if(button.dataset.selectPiece){
+    $('#entry [name="piece"]').value=button.dataset.selectPiece;
+    showSelectedPiece();
+  }
   if(button.id==='retry-sync') refreshStock();
   if(button.id==='import-stock') importStock();
   if(button.id==='export-stock') exportStock();
@@ -879,16 +910,6 @@ $('#entry').addEventListener('input',event=>{
 });
 $('#entry').addEventListener('change',event=>{
   const {name,value}=event.target;
-  if(event.target.id==='catalog-color'){
-    const form=$('#entry');
-    const row=catalogRows(form.elements.supplier.value,form.elements.material.value).find(item=>item.code===value);
-    if(row){
-      form.elements.color.value=row.color;
-      form.elements['color-code'].value=row.code;
-      $('#entry-color-catalog').dataset.applied='true';
-    }
-    return;
-  }
   if(name==='supplier'&&formType==='entrada'){refreshEntryCatalog(true);return;}
   if(name==='piece'){showSelectedPiece();return;}
   if(name==='piece-count'){showEntryMeasures();return;}

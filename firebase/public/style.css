@@ -64,3 +64,12 @@ dialog{border:1px solid #405266;border-radius:15px;background:var(--card);color:
 #content>.panel+.panel{margin-top:14px}
 .fields textarea{font:inherit;color:var(--fg);background:#101923;border:1px solid #364655;border-radius:8px;padding:8px 10px;resize:vertical;width:100%}
 #catalog-help{color:var(--muted)}
+#catalog-match{margin:0;color:var(--text);font-weight:700}
+#catalog-match:empty,#catalog-suggestions:empty{display:none}
+#catalog-suggestions{margin-top:4px}
+.piece-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:8px;max-height:240px;overflow:auto;padding:3px}
+.piece-card{display:grid;justify-content:stretch;text-align:left;gap:3px;overflow-wrap:anywhere}
+.piece-card span,.piece-count{color:var(--muted);font-size:.82rem}
+.piece-count{margin:0 0 6px}
+.piece-card[aria-pressed=true]{border-color:var(--pink);background:#332034}
+.piece-color{font-size:1.04em}
