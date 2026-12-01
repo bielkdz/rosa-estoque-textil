@@ -485,14 +485,21 @@ function colorCatalogKey(row){
   return JSON.stringify([normalize(supplierLabel(row.supplier)),normalize(row.material),row.code?'code':'color',normalize(row.code||row.color)]);
 }
 const fiosulCatalogs={
-  Pv:{colors:window.fiosulPvColors??[],title:'PV 300',source:'https://fiosulmalhas.com.br/site/produto/malha-pv-antipilling/'},
+  Pv:{
+    colors:window.fiosulPvColors??[],title:'PV 300',source:'https://fiosulmalhas.com.br/site/produto/malha-pv-antipilling/',
+    width:120,metersPerKg:2.45,
+    details:[['Largura','1,20 m tubular (±1,5%)'],['Composição','65% poliéster, 35% viscose'],
+      ['Rendimento','2,45 m/kg (±5%)'],['Gramatura','170 g/m² (±5%)'],['Acessório','590 ribana PV']]
+  },
   'Piquet PV':{
     colors:window.fiosulPiquetPvColors??[],title:'PIQUET PV 088',source:'https://fiosulmalhas.com.br/site/produto/088/',
+    width:120,metersPerKg:2.10,
     details:[['Largura','1,20 m tubular (±1,5%)'],['Composição','65% poliéster, 35% viscose'],['Rendimento','2,10 m/kg (±5%)'],
       ['Gramatura','198 g/m² (±5%)'],['Acessórios','970 gola e 975 punho'],['Características','Antipilling e Dry']]
   },
   'Piquete Pix':{
     colors:window.fiosulPiquetMixColors??[],title:'PIQUET MIX 085',source:'https://fiosulmalhas.com.br/site/produto/085/',
+    width:120,metersPerKg:2.30,mesclaMetersPerKg:2.31,
     details:[['Largura','1,20 m tubular (±1,5%)'],['Composição','60% poliéster, 40% algodão'],['Rendimento','2,30 m/kg (±5%)'],
       ['Gramatura','181 g/m² (±5%)'],['Acessórios','993 gola e 942 punho'],['Características','Antipilling e alta solidez'],
       ['Versão mescla','67% poliéster, 33% algodão · 180 g/m² (±5%) · 2,31 m/kg (±5%)']]
@@ -570,13 +577,32 @@ function applyCatalogColor(row){
   form.elements['color-code'].value=row.code;
   $('#entry-color-catalog').dataset.applied='true';
 }
+function entryTechnicalSheet(form){
+  const {supplier,material}=form.elements;
+  return normalize(supplierLabel(supplier.value))===normalize(supplierLabel(fiosulSupplier))
+    ?fiosulCatalogs[material.value]:undefined;
+}
+function refreshEntryWidth(){
+  const form=$('#entry');
+  const width=form.elements.width;
+  const sheet=entryTechnicalSheet(form);
+  if(sheet?.width){
+    width.value=sheet.width;
+    $('#entry-width-summary').textContent=`Largura da ficha · ${fmt.format(sheet.width)} cm`;
+  }else if(width.dataset.technicalSheet==='true'){
+    width.value='';
+  }
+  $('#entry-width-default').hidden=!sheet?.width;
+  width.dataset.technicalSheet=String(Boolean(sheet?.width));
+  width.closest('label').hidden=Boolean(sheet?.width);
+}
 function refreshEntryCatalog(reset=false){
   const form=$('#entry');
   const catalog=$('#entry-color-catalog');
   if(!catalog) return;
   const {supplier,material,color}=form.elements;
   const ficha=$('#fiosul-material-specs');
-  const article=normalize(supplier.value)===normalize(fiosulSupplier)?fiosulCatalogs[material.value]:null;
+  const article=entryTechnicalSheet(form);
   ficha.hidden=!article?.details;
   if(ficha.dataset.article!==(article?.title||'')){
     ficha.dataset.article=article?.title||'';
@@ -754,6 +780,7 @@ function showEntryStep(step, focus=false){
   $('#error').textContent='';
   if(!first){
     const {material,supplier,color,width}=form.elements;
+    refreshPieceEstimates();
     const colorCode=form.elements['color-code'].value.trim();
     $('#entry-review-material').textContent=[materialLabel(material.value).toLocaleUpperCase('pt-BR'),color.value.trim(),colorCode].filter(Boolean).join(' · ');
     $('#entry-review-details').textContent=`${supplierLabel(supplier.value)} · ${fmt.format(Number(width.value))} cm · ${$('#material-format').textContent}`;
@@ -815,6 +842,8 @@ function openForm(type, invoiceLine=null){
       field('<span id="material-label">Malha</span>','<select name="material" required>'+materialOptions('Malha')+'</select>',true)+
       field('Fornecedor','<select name="supplier" required><option value="">Selecione</option>'+options(supplierNames.map(name=>[name,supplierLabel(name)]),invoiceSupplier)+'</select>',true)+
       field('Largura (cm)','<input name="width" type="number" required min="0.1" max="1000" step="0.1" inputmode="decimal">')+
+      '<div id="entry-width-default" class="entry-format" hidden><strong id="entry-width-summary"></strong>'+
+      '<button type="button" class="secondary" id="adjust-entry-width">Ajustar medidas</button></div>'+
       '<div class="entry-format"><span>Formato automático</span><strong id="material-format">Tubular</strong></div>'+
       '<details id="fiosul-material-specs" class="withdrawal-details wide" hidden></details>'+
       '<div id="entry-color-catalog" class="piece-preview wide" hidden><strong>Tabela de cores do fornecedor</strong>'+
@@ -837,6 +866,7 @@ function openForm(type, invoiceLine=null){
       form.elements.color.value=suggestion.color;
       form.elements['color-code'].value=suggestion.colorCode||'';
     }
+    refreshEntryWidth();
     showEntryMeasures();
     refreshEntryCatalog();
     showEntryStep(1);
@@ -1008,17 +1038,43 @@ function openPieceLabels(ids){
   $('#piece-label').innerHTML=labels.join('');
   $('#label-dialog').showModal();
 }
+function refreshPieceEstimates(){
+  const form=$('#entry');
+  const sheet=entryTechnicalSheet(form);
+  const color=normalize(form.elements.color.value);
+  const rate=(color.includes('mescla')&&sheet?.mesclaMetersPerKg)||sheet?.metersPerKg;
+  $('#piece-measures').querySelectorAll('input').forEach(input=>{
+    const estimate=input.parentElement.querySelector('.piece-estimate');
+    if(!estimate) return;
+    estimate.textContent=rate&&input.validity.valid
+      ?`Comprimento estimado · ${fmt.format(Number(input.value)*rate)} m`:'';
+  });
+}
 function showEntryMeasures(reset=false){
-  const count=$('#entry [name="piece-count"]');
-  const material=materials.find(m=>m.name===$('#entry [name="material"]').value);
+  const form=$('#entry');
+  const count=form.elements['piece-count'];
+  const material=materials.find(m=>m.name===form.elements.material.value);
   const container=$('#piece-measures');
-  const previous=reset?[]:[...container.querySelectorAll('input')].map(input=>input.value);
+  const previous=reset?[]:[...container.querySelectorAll('input')];
   const size=count.validity.valid?Number(count.value):0;
+  // The commercial quantity belongs to the invoice line as a whole.
+  const unit=normalize(entryInvoice?.unit||'');
+  const invoiceMeasure=size===1&&material&&
+    (unitFor(material.category)==='kg'?['kg','kgm'].includes(unit):['m','mtr'].includes(unit))
+    ?entryInvoice.quantity:null;
+  const validInvoiceMeasure=invoiceMeasure>=0.001&&invoiceMeasure<=999999999&&
+    Math.abs(invoiceMeasure*1000-Math.round(invoiceMeasure*1000))<0.00001;
   container.innerHTML=Array.from({length:size},(_,index)=>{
     if(!entryPieceIds[index]) entryPieceIds[index]=crypto.randomUUID();
+    const old=previous[index];
+    const autofill=(!old||old.dataset.invoiceMeasure==='true')&&validInvoiceMeasure;
+    const amount=autofill?invoiceMeasure:old?.dataset.invoiceMeasure==='true'?'':old?.value??'';
     return field(`Peça ${index+1} · ${material?unitsForEntry(material.category):'peso ou comprimento'}`,
-      `<input name="piece-qty-${index}" type="number" required ${material?'':'disabled'} min="0.001" max="999999999" step="0.001" inputmode="decimal" value="${escape(previous[index]??'')}">`);
+      `<input name="piece-qty-${index}" type="number" required ${material?'':'disabled'} min="0.001" max="999999999" step="0.001" inputmode="decimal" value="${escape(amount)}"${autofill?' data-invoice-measure="true"':''}>`+
+      (autofill?'<small class="invoice-measure-source">Quantidade da NF-e · confirme para esta peça</small>':'')+
+      (material?.category==='Malha'?'<small class="piece-estimate"></small>':''));
   }).join('');
+  refreshPieceEstimates();
 }
 let timer;
 function notify(message){
@@ -1139,6 +1195,12 @@ document.addEventListener('click',event=>{
   if(button.dataset.page||button.dataset.link) navigate(button.dataset.page||button.dataset.link);
   if(button.id==='reset-stock') openReset();
   if(button.id==='exit-demo'){demo=false;render();}
+  if(button.id==='adjust-entry-width'){
+    const width=$('#entry').elements.width;
+    $('#entry-width-default').hidden=true;
+    width.closest('label').hidden=false;
+    width.focus();
+  }
   if(button.id==='open-invoice'){$('#dialog').close();showInvoice();}
   if(button.id==='close-invoice') $('#invoice-dialog').close();
   if(button.dataset.invoiceLine&&currentInvoice){
@@ -1231,6 +1293,11 @@ $('#entry').addEventListener('keydown',event=>{
 $('#entry').addEventListener('input',event=>{
   if(event.target.id==='piece-search'){pieceResultsLimit=12;refreshPieceSearch();}
   if(event.target.id==='catalog-search') refreshEntryCatalog();
+  if(event.target.name.startsWith('piece-qty-')){
+    delete event.target.dataset.invoiceMeasure;
+    event.target.parentElement.querySelector('.invoice-measure-source')?.remove();
+    refreshPieceEstimates();
+  }
   if(['color','color-code'].includes(event.target.name)){
     const catalog=$('#entry-color-catalog');
     if(catalog) catalog.dataset.applied='false';
@@ -1239,7 +1306,7 @@ $('#entry').addEventListener('input',event=>{
 $('#entry').addEventListener('change',event=>{
   const {name,value}=event.target;
   if(formType==='saida'&&name==='date') $('#withdrawal-date').textContent=value?day(value):'';
-  if(name==='supplier'&&formType==='entrada'){refreshEntryCatalog(true);return;}
+  if(name==='supplier'&&formType==='entrada'){refreshEntryWidth();refreshEntryCatalog(true);return;}
   if(name==='piece'){showSelectedPiece();return;}
   if(name==='piece-count'){showEntryMeasures();return;}
   if(formType!=='entrada') return;
@@ -1251,6 +1318,7 @@ $('#entry').addEventListener('change',event=>{
   }else if(name!=='material'){
     return;
   }
+  refreshEntryWidth();
   showEntryMeasures(true);
   refreshEntryCatalog(true);
 });
