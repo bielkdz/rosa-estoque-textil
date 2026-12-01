@@ -48,7 +48,11 @@ let busy=false;
 
 const usesFirebase=$('meta[name="stock-provider"]').content==='firebase';
 const firebaseStorage=usesFirebase?import('./storage.mjs'):null;
-firebaseStorage?.catch(()=>{});
+firebaseStorage?.catch(()=>{
+  $('#access-status').textContent='Não foi possível conectar. Confira sua internet e tente novamente.';
+  $('#retry-access').hidden=false;
+});
+$('#retry-access').addEventListener('click',()=>window.location.reload());
 function stockRequest(options){
   return firebaseStorage?firebaseStorage.then(storage=>storage.request(options)):fetch('/api/estoque',options);
 }

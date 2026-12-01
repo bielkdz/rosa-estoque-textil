@@ -12,6 +12,28 @@
 <script defer src="app.js"></script>
 </head>
 <body class="firebase-locked">
+<main class="access-screen" aria-labelledby="access-title">
+  <section class="access-card">
+    <div class="access-brand"><span class="access-mark" data-icon="layers" aria-hidden="true"></span><strong>Rosa <span>Ateliê</span></strong></div>
+    <h1 id="access-title">Acessar o estoque</h1>
+    <p id="access-status" class="access-status" role="status">Verificando acesso…</p>
+    <button id="retry-access" class="secondary" type="button" hidden>Tentar novamente</button>
+    <form id="firebase-login" class="login-panel" hidden>
+      <label class="access-field">Usuário
+        <input type="text" name="usuario" minlength="3" maxlength="32" pattern="[A-Za-z0-9_]+" autocapitalize="none" spellcheck="false" autocomplete="username" enterkeyhint="next" required>
+      </label>
+      <div class="access-field">
+        <label for="access-password">Senha</label>
+        <div class="access-password">
+          <input id="access-password" type="password" name="password" autocomplete="current-password" enterkeyhint="go" required>
+          <button id="toggle-password" type="button" aria-controls="access-password">Mostrar</button>
+        </div>
+      </div>
+      <p id="firebase-login-error" class="error" role="alert"></p>
+      <button id="login-submit" type="submit" class="primary">Entrar</button>
+    </form>
+  </section>
+</main>
 <div class="layout">
 <aside>
 <div class="brand"><div class="logo" data-icon="layers"></div><div>Rosa <span>Ateliê</span><small>Estoque Têxtil</small></div></div>
@@ -30,13 +52,7 @@
 <span id="sync-status" role="status">Conectando ao estoque compartilhado…</span>
 <div class="actions"><button type="button" class="secondary" id="manage-users" hidden>Usuários</button><button type="button" class="secondary" id="firebase-auth" hidden>Sair</button><button type="button" class="secondary" id="export-stock" hidden>Baixar cópia do estoque</button><button type="button" class="secondary" id="import-file-button" hidden>Importar arquivo</button><input type="file" id="import-file" accept=".json,application/json" hidden><button type="button" class="secondary" id="retry-sync" hidden>Atualizar</button><button type="button" class="secondary" id="import-stock" hidden>Importar dados deste navegador</button></div>
 </div>
-<form id="firebase-login" class="panel login-panel" hidden>
-<h2>Acessar o estoque</h2>
-<label>Usuário<input type="text" name="usuario" minlength="3" maxlength="32" pattern="[A-Za-z0-9_]+" autocapitalize="none" spellcheck="false" autocomplete="username" required></label>
-<label>Senha<input type="password" name="password" autocomplete="current-password" required></label>
-<p id="firebase-login-error" class="error" role="alert"></p>
-<button type="submit" class="primary">Entrar</button>
-</form>
+
 <div id="content"></div>
 </main>
 </div>

@@ -21,6 +21,17 @@ const chunkLength = 120_000;
 
 const loginForm = document.getElementById('firebase-login');
 const loginError = document.getElementById('firebase-login-error');
+const loginStatus = document.getElementById('access-status');
+const loginSubmit = document.getElementById('login-submit');
+const passwordInput = document.getElementById('access-password');
+const passwordToggle = document.getElementById('toggle-password');
+function showPassword(visible) {
+  passwordInput.type = visible ? 'text' : 'password';
+  passwordToggle.textContent = visible ? 'Ocultar' : 'Mostrar';
+  passwordToggle.setAttribute('aria-label', visible ? 'Ocultar senha' : 'Mostrar senha');
+}
+showPassword(false);
+passwordToggle.addEventListener('click', () => showPassword(passwordInput.type === 'password'));
 let passwordSession = false;
 const adminUid = 'kR50JSsrrHQJQAvTBfbxrs7xM843';
 const accountEmail = username => username + '@usuarios.rosa-estoque-textil.firebaseapp.com';
@@ -41,6 +52,7 @@ onAuthStateChanged(auth, async user => {
   if (user !== auth.currentUser) return;
   passwordSession = allowed;
   loginForm.hidden = passwordSession;
+  loginStatus.hidden = true;
   authButton.hidden = !passwordSession;
   manageButton.hidden = !passwordSession || user.uid !== adminUid;
   if (manageButton.hidden && usersDialog.open) usersDialog.close();
@@ -54,9 +66,10 @@ onAuthStateChanged(auth, async user => {
 
 loginForm.addEventListener('submit', async event => {
   event.preventDefault();
-  const submit = loginForm.querySelector('button');
-  if (submit.disabled) return;
-  submit.disabled = true;
+  if (loginSubmit.disabled) return;
+  loginSubmit.disabled = true;
+  loginSubmit.textContent = 'Entrando…';
+  loginForm.setAttribute('aria-busy','true');
   loginError.textContent = '';
   const {usuario, password} = loginForm.elements;
   const username = usuario.value.trim().toLowerCase();
@@ -67,6 +80,7 @@ loginForm.addEventListener('submit', async event => {
     }
     await signInWithEmailAndPassword(auth, accountEmail(username), password.value);
     loginForm.reset();
+    showPassword(false);
   } catch (error) {
     loginError.textContent = error.code === 'auth/operation-not-allowed'
       ? 'O acesso por e-mail e senha ainda precisa ser ativado.'
@@ -76,7 +90,9 @@ loginForm.addEventListener('submit', async event => {
           ? 'Muitas tentativas. Aguarde um pouco antes de tentar de novo.'
           : 'Usuário ou senha inválidos.';
   } finally {
-    submit.disabled = false;
+    loginSubmit.disabled = false;
+    loginSubmit.textContent = 'Entrar';
+    loginForm.removeAttribute('aria-busy');
   }
 });
 
