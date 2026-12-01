@@ -223,7 +223,11 @@ body:not(.stock-admin) #reset-stock{display:none}
 .firebase-locked .access-screen{
   grid-template-columns:minmax(0,42fr) minmax(0,58fr);
   align-items:stretch;justify-items:stretch;gap:0;
-  padding:0;background:var(--aside);
+  padding:0;
+  background:
+    radial-gradient(ellipse at 91% 8%,#583047 0%,transparent 53%),
+    radial-gradient(ellipse at 81% 106%,#38213a 0%,transparent 55%),
+    linear-gradient(140deg,var(--bg),var(--aside) 58%,#211b29);
 }
 .access-identity{
   position:relative;isolation:isolate;overflow:hidden;
@@ -253,10 +257,19 @@ body:not(.stock-admin) #reset-stock{display:none}
 .access-screen .access-card h1{margin-bottom:27px;font-size:clamp(1.7rem,2.5vw,2.28rem)}
 .access-screen .login-panel{gap:18px}
 .access-screen .access-field input{min-height:51px;background:var(--bg)}
-.access-screen #login-submit{margin-top:4px;min-height:50px}
+.access-screen #login-submit{
+  margin-top:4px;min-height:50px;
+  background:linear-gradient(105deg,#ff9ac7 0%,var(--pink) 52%,#f06eaa 100%);
+  border-color:#ff8cbe;
+  box-shadow:0 6px 20px #ff65a42b;
+}
+.access-screen #login-submit:hover:not(:disabled){
+  background:linear-gradient(105deg,#ffafd3 0%,#ff82b6 52%,#ff88bf 100%);
+}
 @media(max-width:700px){
   .firebase-locked .access-screen{
     grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr;
+    background-position:center;
   }
   .access-identity{padding:20px 24px 24px;border-right:0;border-bottom:1px solid var(--line)}
   .access-illustration{inset:0 0 0 auto;width:53%;height:100%;mask-image:linear-gradient(to right,transparent,#000);opacity:.3}
